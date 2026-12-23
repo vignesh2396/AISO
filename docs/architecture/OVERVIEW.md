@@ -1,7 +1,7 @@
 # AISO Architecture Overview
 
-Status: slice 0 implemented. This document describes the target architecture
-and marks what actually exists today.
+Status: slice 1 implemented (System Observer). This document describes the
+target architecture and marks what actually exists today.
 
 ## 1. Purpose
 
@@ -30,13 +30,13 @@ stability of the machine — not by the cosmetic size of a CPU number.
 
 | Component | Responsibility | Crate / path | Status |
 |-----------|----------------|--------------|--------|
-| System Observer | hardware inventory, CPU/RAM/disk/process/battery/thermal telemetry, capability detection | `crates/telemetry`, `crates/hardware` (planned), `crates/windows-adapter` (planned) | CPU + RAM via `sysinfo` implemented; rest planned |
+| System Observer | hardware inventory, CPU/RAM/disk/process/battery/thermal telemetry, capability detection | `crates/telemetry`, `crates/hardware`, `crates/windows-adapter` | CPU/RAM/processes/thermal/disk deltas via `sysinfo`; battery/power via `windows-adapter`; PDH disk latency pending |
 | Workload Classifier | map activity signals to workload categories | `intelligence/classification` (planned) | not started |
-| Second Brain | persistent structured memory: hardware, activity, experience, policy, failure, preferences | `crates/memory`, `database/migrations` | telemetry + activity schema and migration runner implemented |
+| Second Brain | persistent structured memory: hardware, activity, experience, policy, failure, preferences | `crates/memory`, `database/migrations` | telemetry, process and activity schema with migrations, retention, integrity checks; six memory domains planned |
 | Optimization Engine | versioned action registry with preconditions, risks, verification, rollback, cooldown | `crates/optimizer` (planned) | not started |
 | Learning Engine | contextual bandits, reward model, policy persistence/versioning | `crates/policy` (planned), `intelligence/` | not started |
 | Safety Controller | independent validation of every proposed action | `crates/safety` (planned) | not started |
-| Desktop Assistant | offline command parsing, intents, evidence-backed explanations | `apps/desktop`, `crates/assistant` (planned) | not started |
+| Desktop Assistant | offline command parsing, intents, evidence-backed explanations | `apps/desktop`, `crates/assistant` (planned) | observe-only Tauri dashboard; assistant intents planned |
 
 ## 4. Data flow
 
@@ -83,14 +83,14 @@ executor records every attempt, approval, rejection, outcome and rollback.
 crates/
   core/            vocabulary, config, errors          [implemented]
   telemetry/       observation traits + backends       [implemented: sysinfo]
-  hardware/        inventory, capability detection     [planned]
+  hardware/        inventory, capability detection     [implemented]
   memory/          Second Brain storage                [implemented: base]
   optimizer/       action registry, executor           [planned]
   safety/          deterministic policy checks          [planned]
   policy/          bandit policy, reward, versioning   [planned]
-  windows-adapter/ PDH, WMI, power, thermal APIs        [planned]
-  aiso/            application pipeline + binary       [implemented: skeleton]
-apps/desktop/      Tauri + TypeScript dashboard         [planned]
+  windows-adapter/ PDH, WMI, power, thermal APIs        [implemented: power]
+  aiso/            application pipeline + binary       [implemented: observer]
+apps/desktop/      Tauri + TypeScript dashboard         [implemented: observe-only]
 intelligence/      Python training / experiments       [planned]
 ```
 

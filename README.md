@@ -8,9 +8,11 @@ It is **LLM-independent**: the core never calls OpenAI, Anthropic, Gemini, a
 local language model, or the internet. An LLM adapter may exist later as an
 optional plugin.
 
-> **Status: slice 0 (walking skeleton).** Telemetry sampling, SQLite
-> persistence, retention and reporting are implemented and tested. No command
-> modifies the operating system.
+> **Status: slice 1 (system observer).** CPU, memory, process, disk-throughput,
+> thermal and power telemetry are implemented and tested; hardware inventory and
+> a Tauri dashboard exist; preliminary overhead was measured at 0.08% CPU and
+> 16.7 MiB RSS on the development machine. No command modifies the operating
+> system.
 
 ## Safety stance
 
@@ -26,16 +28,20 @@ engine and always authoritative.
 ```
 crates/
   core/        domain types, configuration, shared errors
+  hardware/    hardware inventory and capability detection
   telemetry/   system observation (Snapshot, TelemetrySource, sysinfo backend)
   memory/      Second Brain storage (SQLite, migrations, retention)
+  windows-adapter/ safe wrappers around Windows APIs (power, later PDH/WMI)
   aiso/        application pipeline + service binary
+apps/
+  desktop/     Tauri 2 + React dashboard (own npm/cargo project)
 database/
   migrations/  versioned SQL schema
 docs/
   architecture/ design overview, coding standards
   security/     threat model, permission and privacy model
   decisions/    architecture decision records
-  benchmarks/   measurement methodology
+  benchmarks/   measurement methodology and recorded results
 tests/          (per crate: integration tests under crates/*/tests)
 ```
 
@@ -52,10 +58,26 @@ cargo test --workspace
 ## Try the walking skeleton
 
 ```powershell
-cargo run -p aiso -- sample          # capture one sample into aiso.db
+cargo run -p aiso -- info            # hardware inventory + power status
+cargo run -p aiso -- sample          # capture one sample into %LOCALAPPDATA%\AISO\aiso.db
+cargo run -p aiso -- watch --interval 5 --duration 60
 cargo run -p aiso -- report          # show recent samples
 cargo run -p aiso -- purge --before-ms 0
 ```
+
+## Desktop dashboard
+
+```powershell
+cd apps/desktop
+npm install
+npm run tauri dev     # launches the Tauri window (WebView2)
+npm test              # Vitest
+npm run typecheck
+```
+
+The dashboard reads and writes the same database as the CLI
+(`%LOCALAPPDATA%\AISO\aiso.db`) and samples through the same observer. It is
+observe-only; nothing in it changes the operating system.
 
 ## Documentation
 
