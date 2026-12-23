@@ -11,7 +11,7 @@ what is still missing. Do not claim readiness until every required gate passes.
 | 2 | Python training tests | **done** | 5 pytest tests |
 | 3 | Frontend tests and typecheck | **done** | 6 Vitest tests, `tsc --noEmit` |
 | 4 | Desktop app compiles (debug) | **done** | `cargo check` in `apps/desktop/src-tauri` |
-| 5 | Desktop app release build | **pending/in progress** | Tauri release build run in slice 10 |
+| 5 | Desktop app release build | **done** | `tauri build --no-bundle` produced `apps/desktop/src-tauri/target/release/aiso-desktop.exe` (release, 7m50s, 2026-12-23) |
 | 6 | Installer produced and test-installed | **pending** | no installer built yet |
 | 7 | Clean uninstall verified | **pending** | documented procedure in OPERATIONS.md |
 | 8 | Code signing | **pending** | no certificate configured |

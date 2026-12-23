@@ -18,7 +18,7 @@ never pushes).
 | 7 | M7 Autonomous Discovery | template-bounded candidates, strategy registries, evidence-gated promotion, audit history | **done** (offline/simulated evaluation) |
 | 8 | M8 Local Assistant | offline command parser, intents, evidence-backed explanations | **done** (CLI surface; desktop chat panel pending) |
 | 9 | M9 Hardware Compatibility | capability classes A–D, VM tests, honest benchmark report | **done** (functional matrix + measurement script; classes A/B/D and VM runs pending) |
-| 10 | M10 Release Hardening | packaging, migrations, crash/config recovery, security/privacy review, guides, checklist | planned |
+| 10 | M10 Release Hardening | packaging, migrations, crash/config recovery, security/privacy review, guides, checklist | **done** (docs/reviews/recovery); installer, signing, advisory scan and hardware matrix pending |
 
 ## Acceptance gates per milestone
 
