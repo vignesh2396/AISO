@@ -8,10 +8,11 @@ It is **LLM-independent**: the core never calls OpenAI, Anthropic, Gemini, a
 local language model, or the internet. An LLM adapter may exist later as an
 optional plugin.
 
-> **Status: slice 9 (hardware compatibility).** The engine is implemented and
-> tested across the documented hardware classes in simulation, with preliminary
-> overhead measured on the development machine. Classes A/B/D and VM runs are
-> pending real hardware. No command modifies the operating system.
+> **Status: slice 10 (release hardening).** Documentation, reviews and
+> recovery paths are in place. AISO is a **development preview, not
+> production-ready**: no installer, no code signing, no advisory scan and no
+> multi-class hardware validation yet (see the release checklist). No command
+> modifies the operating system.
 
 ## Safety stance
 
@@ -91,10 +92,15 @@ observe-only; nothing in it changes the operating system.
 ## Documentation
 
 - [Architecture overview](docs/architecture/OVERVIEW.md)
-- [Threat model](docs/security/THREAT_MODEL.md)
+- [Operations (install, lifecycle, recovery)](docs/architecture/OPERATIONS.md)
+- [User guide](docs/user-guide/README.md) · [Troubleshooting](docs/user-guide/TROUBLESHOOTING.md)
+- [Threat model](docs/security/THREAT_MODEL.md) · [Safety controller](docs/security/SAFETY_CONTROLLER.md)
+- [Privacy review](docs/security/PRIVACY_REVIEW.md) · [Permission review](docs/security/PERMISSION_REVIEW.md) · [Dependency review](docs/security/DEPENDENCY_REVIEW.md)
 - [Technology decisions](docs/decisions/0001-technology-stack.md)
 - [Roadmap and milestones](docs/ROADMAP.md)
-- [Benchmark methodology](docs/benchmarks/README.md)
+- [Benchmark methodology](docs/benchmarks/README.md) · [Benchmark summary](docs/benchmarks/SUMMARY.md)
+- [Known limitations](docs/KNOWN_LIMITATIONS.md)
+- [Release checklist](docs/RELEASE_CHECKLIST.md)
 
 ## License
 

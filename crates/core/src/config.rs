@@ -81,6 +81,35 @@ impl Config {
         Ok(config)
     }
 
+    /// Loads configuration from a TOML file, recovering from missing or broken files.
+    ///
+    /// - missing file: defaults, no warning
+    /// - unreadable or invalid file: defaults plus a warning; the broken file
+    ///   is left untouched so the user can inspect it
+    pub fn load_or_default(path: impl AsRef<std::path::Path>) -> (Config, Option<String>) {
+        let path = path.as_ref();
+        match std::fs::read_to_string(path) {
+            Ok(raw) => match Config::from_toml_str(&raw) {
+                Ok(config) => (config, None),
+                Err(err) => (
+                    Config::default(),
+                    Some(format!(
+                        "ignoring invalid configuration at {}: {err}",
+                        path.display()
+                    )),
+                ),
+            },
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => (Config::default(), None),
+            Err(err) => (
+                Config::default(),
+                Some(format!(
+                    "could not read configuration at {}: {err}",
+                    path.display()
+                )),
+            ),
+        }
+    }
+
     /// Checks that the configuration is within supported bounds.
     pub fn validate(&self) -> Result<(), ConfigError> {
         if self.sampling_interval_secs < MIN_SAMPLING_INTERVAL_SECS {
@@ -146,5 +175,44 @@ mod tests {
     fn rejects_empty_db_path() {
         let err = Config::from_toml_str("db_path = \"\"").expect_err("must reject");
         assert!(matches!(err, ConfigError::EmptyDbPath));
+    }
+
+    #[test]
+    fn missing_config_file_uses_defaults_silently() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (config, warning) = Config::load_or_default(dir.path().join("absent.toml"));
+        assert_eq!(config, Config::default());
+        assert_eq!(warning, None);
+    }
+
+    #[test]
+    fn valid_config_file_is_loaded() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("aiso.toml");
+        std::fs::write(&path, "sampling_interval_secs = 15\nretention_days = 7\n").expect("write");
+
+        let (config, warning) = Config::load_or_default(&path);
+
+        assert_eq!(config.sampling_interval_secs, 15);
+        assert_eq!(config.retention_days, 7);
+        assert_eq!(warning, None);
+    }
+
+    #[test]
+    fn corrupt_config_file_recovers_and_is_preserved() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("aiso.toml");
+        let broken = "sampling_interval_secs = \"soon\"\n";
+        std::fs::write(&path, broken).expect("write");
+
+        let (config, warning) = Config::load_or_default(&path);
+
+        assert_eq!(config, Config::default(), "must fall back to defaults");
+        assert!(warning.expect("warning").contains("invalid configuration"));
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("read"),
+            broken,
+            "the broken file must not be overwritten"
+        );
     }
 }

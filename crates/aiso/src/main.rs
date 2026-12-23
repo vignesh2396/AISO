@@ -53,6 +53,7 @@ COMMANDS:
 
 OPTIONS:
     --db <PATH>         SQLite database path [default: %LOCALAPPDATA%\\AISO\\aiso.db]
+    --config <PATH>     TOML configuration file (invalid files fall back to defaults)
     --limit <N>         Max rows for `report` / `export` [default: 20]
     --interval <SECS>   Sampling interval for `watch` [default: 5]
     --duration <SECS>   Stop `watch` after N seconds [default: 0 = until Ctrl+C]
@@ -117,6 +118,7 @@ struct Cli {
     seed: u64,
     candidates: u32,
     query: Option<String>,
+    config_path: Option<PathBuf>,
 }
 
 fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
@@ -142,6 +144,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
     let mut seed = 1;
     let mut candidates = 6;
     let mut query = None;
+    let mut config_path = None;
 
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
@@ -234,6 +237,9 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
                     .map_err(|_| "--candidates must be a positive integer")?;
             }
             "--query" => query = Some(iter.next().ok_or("--query needs a value")?),
+            "--config" => {
+                config_path = Some(PathBuf::from(iter.next().ok_or("--config needs a value")?))
+            }
             "sample" => command = Some(Command::Sample),
             "watch" => command = Some(Command::Watch),
             "classify" => command = Some(Command::Classify),
@@ -275,6 +281,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
         seed,
         candidates,
         query,
+        config_path,
     })
 }
 
@@ -310,7 +317,16 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: &Cli) -> Result<(), String> {
-    let mut config = Config::default();
+    let mut config = match &cli.config_path {
+        Some(path) => {
+            let (config, warning) = Config::load_or_default(path);
+            if let Some(warning) = warning {
+                eprintln!("warning: {warning}");
+            }
+            config
+        }
+        None => Config::default(),
+    };
     if let Some(db_path) = &cli.db_path {
         config.db_path = db_path.clone();
     }
@@ -1054,6 +1070,12 @@ mod tests {
         assert_eq!(cli.command, Command::Automate);
         assert_eq!(cli.rounds, 3);
         assert_eq!(cli.seed, 7);
+    }
+
+    #[test]
+    fn parses_config_path() {
+        let cli = parse(&["report", "--config", "aiso.toml"]).expect("parse");
+        assert_eq!(cli.config_path, Some(PathBuf::from("aiso.toml")));
     }
 
     #[test]

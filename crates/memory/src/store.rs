@@ -560,6 +560,82 @@ mod tests {
         );
     }
 
+    #[test]
+    fn upgrades_an_existing_database_from_the_first_migration() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("old.db");
+        {
+            let conn = rusqlite::Connection::open(&path).expect("open");
+            conn.execute_batch(
+                "CREATE TABLE schema_migrations (
+                     version INTEGER PRIMARY KEY,
+                     applied_at_ms INTEGER NOT NULL
+                 );
+                 INSERT INTO schema_migrations (version, applied_at_ms) VALUES (1, 0);",
+            )
+            .expect("bookkeeping");
+            conn.execute_batch(include_str!("../../../database/migrations/0001_init.sql"))
+                .expect("apply v1");
+        }
+
+        let store = Store::open(&path).expect("upgrade");
+
+        {
+            let conn = store.conn.lock().expect("lock");
+            let applied: i64 = conn
+                .query_row("SELECT COUNT(*) FROM schema_migrations", [], |row| {
+                    row.get(0)
+                })
+                .expect("count");
+            assert_eq!(applied, 5, "all migrations must be applied");
+            let has_process_samples: bool = conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'process_samples')",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("table probe");
+            assert!(has_process_samples);
+        }
+        store
+            .insert_sample(&sample(1))
+            .expect("usable after upgrade");
+    }
+
+    #[test]
+    fn uncommitted_transaction_is_rolled_back_on_reopen() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("crash.db");
+        {
+            let conn = rusqlite::Connection::open(&path).expect("open");
+            conn.pragma_update(None, "journal_mode", "WAL")
+                .expect("wal");
+            conn.execute_batch("CREATE TABLE crash_test (id INTEGER PRIMARY KEY, value TEXT);")
+                .expect("schema");
+            conn.execute("INSERT INTO crash_test (value) VALUES ('committed')", [])
+                .expect("committed row");
+            conn.execute_batch("BEGIN; INSERT INTO crash_test (value) VALUES ('uncommitted');")
+                .expect("open transaction");
+            // Dropping the connection without COMMIT simulates a crash.
+        }
+
+        let conn = rusqlite::Connection::open(&path).expect("reopen");
+        let count = |value: &str| -> i64 {
+            conn.query_row(
+                "SELECT COUNT(*) FROM crash_test WHERE value = ?1",
+                [value],
+                |row| row.get(0),
+            )
+            .expect("count")
+        };
+        assert_eq!(count("committed"), 1);
+        assert_eq!(
+            count("uncommitted"),
+            0,
+            "uncommitted work must be rolled back"
+        );
+    }
+
     fn process_strategy() -> impl Strategy<Value = ProcessInfo> {
         (
             0u32..=u32::MAX,
