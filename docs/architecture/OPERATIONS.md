@@ -66,6 +66,35 @@ A background service is a later, separately authorized deliverable. If added:
 
 The foreground `watch` command is the only long-running mode today.
 
+## Updates
+
+The desktop app includes the Tauri updater:
+- On startup and via **Check for updates** it fetches `latest.json` from the
+  endpoint in `tauri.conf.json` (currently the GitHub Releases URL).
+- A newer version shows a banner; **Install and restart** downloads it,
+  verifies the signature (public key in `tauri.conf.json`), installs and
+  relaunches.
+- Release builds must be signed. The private key lives outside the repository
+  at `%USERPROFILE%\.aiso\updater.key` (back it up; losing it disables updates):
+
+  ```powershell
+  $env:TAURI_SIGNING_PRIVATE_KEY = "$env:USERPROFILE\.aiso\updater.key"
+  $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
+  cd apps/desktop
+  npm run tauri build -- --config src-tauri/tauri.updater.conf.json
+  cd ../..
+  ./scripts/prepare-update-manifest.ps1 -Version <v> -DownloadUrl <installer url> -Notes "..."
+  ```
+
+- Publish the installer, its `.sig` and `latest.json` together as a GitHub
+  release.
+
+**Feed constraint:** installed apps fetch the manifest and installer without
+credentials. The repository is private today, so the GitHub Releases URL is
+not reachable by the app until the repository (or just the release assets) is
+public, or the files are hosted on a public server. Bump the version before
+releasing: the updater only offers strictly newer versions.
+
 ## Database migration
 
 - Versioned migrations in `database/migrations`, applied in order at startup.

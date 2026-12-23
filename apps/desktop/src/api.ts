@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { relaunch } from "@tauri-apps/plugin-process";
+import { check, type Update } from "@tauri-apps/plugin-updater";
 
 export interface ProcessInfo {
   pid: number;
@@ -62,6 +64,42 @@ export const getStartAtLogin = () => invoke<boolean>("get_start_at_login");
 
 export const setStartAtLogin = (enabled: boolean) =>
   invoke<void>("set_start_at_login", { enabled });
+
+let pendingUpdate: Update | null = null;
+
+export interface UpdateInfo {
+  version: string;
+  notes: string | null;
+}
+
+/** Asks the configured update feed whether a newer version exists. */
+export async function checkForUpdate(): Promise<UpdateInfo | null> {
+  pendingUpdate = await check();
+  if (!pendingUpdate) return null;
+  return {
+    version: pendingUpdate.version,
+    notes: pendingUpdate.body ?? null,
+  };
+}
+
+/** Downloads, installs and restarts into the checked update. */
+export async function installPendingUpdate(
+  onProgress?: (downloaded: number, total: number | null) => void,
+): Promise<void> {
+  const update = pendingUpdate;
+  if (!update) throw new Error("no update has been checked");
+  let downloaded = 0;
+  let total: number | null = null;
+  await update.downloadAndInstall((event) => {
+    if (event.event === "Started") {
+      total = event.data.contentLength ?? null;
+    } else if (event.event === "Progress") {
+      downloaded += event.data.chunkLength;
+      onProgress?.(downloaded, total);
+    }
+  });
+  await relaunch();
+}
 
 export const sampleNow = () => invoke<StoredSample>("sample_now");
 

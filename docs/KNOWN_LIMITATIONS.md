@@ -34,10 +34,12 @@ Honest list for the current development preview (`0.1.0`).
 
 ## Desktop
 
-- The dashboard was compiled, typechecked and unit tested but never launched
-  visually in this session.
+- The dashboard was compiled, typechecked and unit tested; its layout has not
+  been reviewed visually in this session.
 - No assistant chat panel, no approval workflow UI.
-- No installer, no code signing, no auto-update.
+- No code signing, and the auto-updater cannot fetch updates while the update
+  feed (GitHub Releases of a private repository) is not publicly reachable.
+  There is no end-to-end update test yet.
 
 ## Operations
 

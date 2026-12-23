@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  checkForUpdate,
   formatBytes,
   formatPercent,
   formatRate,
   getHardwareProfile,
   getPowerStatus,
   getStartAtLogin,
+  installPendingUpdate,
   memoryPercent,
   monitoringPaused,
   recentSamples,
@@ -14,6 +16,7 @@ import {
   type HardwareProfile,
   type PowerStatus,
   type StoredSample,
+  type UpdateInfo,
 } from "./api";
 import { HardwarePanel } from "./components/HardwarePanel";
 import { HistoryChart } from "./components/HistoryChart";
@@ -29,6 +32,10 @@ export default function App() {
   const [power, setPower] = useState<PowerStatus | null>(null);
   const [paused, setPaused] = useState(false);
   const [startAtLogin, setStartAtLoginState] = useState(false);
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [updateMessage, setUpdateMessage] = useState<string | null>(null);
+  const [updating, setUpdating] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const refreshHistory = useCallback(async () => {
@@ -69,6 +76,35 @@ export default function App() {
     }
   }, [startAtLogin]);
 
+  const checkUpdates = useCallback(async () => {
+    setUpdateMessage(null);
+    try {
+      const info = await checkForUpdate();
+      setUpdate(info);
+      if (!info) setUpdateMessage("You are on the latest version.");
+    } catch (err) {
+      setUpdate(null);
+      setUpdateMessage(`Update check failed: ${String(err)}`);
+    }
+  }, []);
+
+  const installUpdate = useCallback(async () => {
+    setUpdating(true);
+    setUpdateProgress(null);
+    try {
+      await installPendingUpdate((downloaded, total) => {
+        setUpdateProgress(total ? downloaded / total : null);
+      });
+    } catch (err) {
+      setUpdating(false);
+      setUpdateMessage(`Update failed: ${String(err)}`);
+    }
+  }, []);
+
+  useEffect(() => {
+    void checkUpdates();
+  }, [checkUpdates]);
+
   useEffect(() => {
     getHardwareProfile()
       .then(setHardware)
@@ -106,6 +142,9 @@ export default function App() {
               telemetry error
             </span>
           )}
+          <button className="button" onClick={() => void checkUpdates()}>
+            Check for updates
+          </button>
           <label className="toggle">
             <input
               type="checkbox"
@@ -122,6 +161,27 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {update && (
+        <div className="update-banner">
+          <span>
+            Update available: <strong>v{update.version}</strong>
+            {update.notes ? ` - ${update.notes}` : ""}
+          </span>
+          <button
+            className="button"
+            disabled={updating}
+            onClick={() => void installUpdate()}
+          >
+            {updating
+              ? updateProgress !== null
+                ? `Installing ${Math.round(updateProgress * 100)}%`
+                : "Installing…"
+              : "Install and restart"}
+          </button>
+        </div>
+      )}
+      {updateMessage && <p className="update-message">{updateMessage}</p>}
 
       <section className="cards">
         <MetricCard
