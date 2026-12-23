@@ -18,13 +18,13 @@ use aiso_discovery::{
     generate_candidates, load_latest_registry, save_registry,
 };
 use aiso_memory::{MemoryDomain, Store};
-use aiso_optimizer::{AuditEntry, Optimizer, SqliteAudit, default_registry};
+use aiso_optimizer::{AuditEntry, Optimizer, SqliteAudit};
 use aiso_policy::{
     ExperimentConfig, NO_ACTION, NoActionPolicy, StaticPolicy, evaluate_policy, run_experiment,
 };
 use aiso_safety::OperatingMode;
 use aiso_telemetry::{SysinfoSource, now_unix_ms};
-use aiso_windows_adapter::power_status;
+use aiso_windows_adapter::{active_power_scheme, power_status};
 use aiso_workload::{
     WorkloadCategory, WorkloadClassifier, WorkloadFeatures, WorkloadModel, rule_based,
 };
@@ -737,7 +737,7 @@ fn run_automation_command(cli: &Cli, store: &Store) -> Result<(), String> {
 fn approved_actions() -> Vec<String> {
     let mut actions = vec![NO_ACTION.to_string()];
     actions.extend(
-        default_registry()
+        aiso::app_registry()
             .descriptors()
             .into_iter()
             .filter(|descriptor| {
@@ -797,7 +797,7 @@ fn run_optimize(cli: &Cli, store: &Store) -> Result<(), String> {
     }
 
     if cli.list {
-        for descriptor in default_registry().descriptors() {
+        for descriptor in aiso::app_registry().descriptors() {
             println!(
                 "{:<24} risk={:<6?} reversible={:<5} simulated={:<5} - {}",
                 descriptor.id,
@@ -816,7 +816,7 @@ fn run_optimize(cli: &Cli, store: &Store) -> Result<(), String> {
         .ok_or_else(|| "optimize requires --action <id> (or --list)".to_string())?;
     let params = params_to_json(&cli.params);
     let audit = SqliteAudit::new(store);
-    let mut optimizer = Optimizer::new(default_registry(), mode, &audit)
+    let mut optimizer = Optimizer::new(aiso::app_registry(), mode, &audit)
         .with_autonomy_authorized(mode == OperatingMode::AutonomousSafe);
 
     println!("mode:     {}", mode.as_str());
@@ -907,6 +907,13 @@ fn print_hardware_info() -> Result<(), String> {
             disk.available_bytes as f64 / GIB,
             disk.total_bytes as f64 / GIB,
             if disk.is_removable { ", removable" } else { "" }
+        );
+    }
+    if let Some(scheme) = active_power_scheme() {
+        println!(
+            "Scheme:   {} ({})",
+            scheme.name.as_deref().unwrap_or("custom"),
+            scheme.guid
         );
     }
     match power_status() {

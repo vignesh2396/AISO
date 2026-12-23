@@ -5,4 +5,7 @@
 
 pub mod power;
 
-pub use power::{PowerStatus, power_status};
+pub use power::{
+    PowerScheme, PowerSchemeError, PowerStatus, active_power_scheme, power_scheme_for,
+    power_status, set_power_scheme,
+};

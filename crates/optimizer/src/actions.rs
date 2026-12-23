@@ -12,13 +12,12 @@ use serde_json::{Value, json};
 
 use crate::registry::{ActionError, ActionOutcome, OptimizationAction, OptimizationState};
 
-fn descriptor(
+fn self_descriptor(
     id: &str,
     name: &str,
     description: &str,
     cooldown_ms: i64,
     conflict_group: &str,
-    simulated: bool,
 ) -> ActionDescriptor {
     ActionDescriptor {
         id: id.to_string(),
@@ -27,16 +26,12 @@ fn descriptor(
         risk: RiskLevel::Low,
         reversible: true,
         permission: Permission::StandardUser,
-        capabilities: if simulated {
-            vec![Capability::PowerProfile]
-        } else {
-            vec![Capability::SelfConfig]
-        },
+        capabilities: vec![Capability::SelfConfig],
         supported_os: OsSupport::Windows10Plus,
         cooldown_ms,
         timeout_ms: 1_000,
         conflict_group: Some(conflict_group.to_string()),
-        simulated,
+        simulated: false,
     }
 }
 
@@ -66,13 +61,12 @@ impl SamplingIntervalAction {
     /// Creates the action.
     pub fn new() -> Self {
         Self {
-            descriptor: descriptor(
+            descriptor: self_descriptor(
                 "self.sampling_interval",
                 "Adjust sampling interval",
                 "Changes how often AISO samples system telemetry.",
                 5_000,
                 "self.observer",
-                false,
             ),
         }
     }
@@ -158,13 +152,12 @@ impl DeferAnalysisAction {
     /// Creates the action.
     pub fn new() -> Self {
         Self {
-            descriptor: descriptor(
+            descriptor: self_descriptor(
                 "self.defer_analysis",
                 "Defer background analysis",
                 "Postpones AISO's own background analysis to avoid competing with the user.",
                 30_000,
                 "self.observer",
-                false,
             ),
         }
     }
@@ -238,40 +231,137 @@ impl OptimizationAction for DeferAnalysisAction {
     }
 }
 
-/// Simulates switching the Windows power plan.
-///
-/// This action exists to exercise the full safety/audit/rollback path for a
-/// `PowerProfile` capability without touching the OS. The descriptor is marked
-/// `simulated` and every audit entry records that fact.
-pub struct SimulatedPowerPlanAction {
-    descriptor: ActionDescriptor,
+/// Snapshot of one OS power scheme.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PowerSchemeState {
+    /// Friendly name when known.
+    pub name: Option<String>,
+    /// Canonical GUID string.
+    pub guid: String,
 }
 
-impl SimulatedPowerPlanAction {
-    /// Creates the action.
-    pub fn new() -> Self {
+/// Read/write access to the OS power scheme.
+///
+/// The optimizer never calls the OS itself: the application injects a
+/// controller (real Windows in production, in-memory in tests/simulation).
+pub trait PowerSchemeController: Send + Sync {
+    /// Current scheme.
+    fn active(&self) -> Result<PowerSchemeState, ActionError>;
+    /// Resolves a well-known plan name.
+    fn resolve(&self, plan: &str) -> Option<PowerSchemeState>;
+    /// Applies a scheme.
+    fn apply(&self, scheme: &PowerSchemeState) -> Result<(), ActionError>;
+}
+
+/// In-memory controller for tests and simulation mode.
+#[derive(Debug)]
+pub struct SimulatedPowerScheme {
+    current: std::sync::Mutex<PowerSchemeState>,
+}
+
+impl SimulatedPowerScheme {
+    /// Starts on `plan`.
+    pub fn new(plan: &str) -> Self {
         Self {
-            descriptor: descriptor(
-                "power.plan.switch",
-                "Switch power plan (simulated)",
-                "Selects an existing Windows power plan. SIMULATED in this build: no OS setting is changed.",
-                60_000,
-                "power.plan",
-                true,
-            ),
+            current: std::sync::Mutex::new(simulated_scheme(plan)),
         }
     }
 }
 
-impl Default for SimulatedPowerPlanAction {
+impl Default for SimulatedPowerScheme {
     fn default() -> Self {
-        Self::new()
+        Self::new("high performance")
+    }
+}
+
+fn simulated_scheme(plan: &str) -> PowerSchemeState {
+    PowerSchemeState {
+        name: Some(plan.to_string()),
+        guid: format!("sim-{plan}"),
+    }
+}
+
+impl PowerSchemeController for SimulatedPowerScheme {
+    fn active(&self) -> Result<PowerSchemeState, ActionError> {
+        self.current
+            .lock()
+            .map(|scheme| scheme.clone())
+            .map_err(|_| ActionError::Execution("power scheme lock poisoned".to_string()))
+    }
+
+    fn resolve(&self, plan: &str) -> Option<PowerSchemeState> {
+        POWER_PLANS.contains(&plan).then(|| simulated_scheme(plan))
+    }
+
+    fn apply(&self, scheme: &PowerSchemeState) -> Result<(), ActionError> {
+        let mut current = self
+            .current
+            .lock()
+            .map_err(|_| ActionError::Execution("power scheme lock poisoned".to_string()))?;
+        *current = scheme.clone();
+        Ok(())
     }
 }
 
 const POWER_PLANS: [&str; 3] = ["balanced", "high performance", "power saver"];
 
-impl OptimizationAction for SimulatedPowerPlanAction {
+fn power_descriptor(simulated: bool) -> ActionDescriptor {
+    ActionDescriptor {
+        id: "power.plan.switch".to_string(),
+        name: if simulated {
+            "Switch power plan (simulated)".to_string()
+        } else {
+            "Switch power plan".to_string()
+        },
+        description: if simulated {
+            "Selects an existing Windows power plan. SIMULATED: no OS setting is changed."
+                .to_string()
+        } else {
+            "Selects an existing Windows power plan and restores it on rollback.".to_string()
+        },
+        risk: RiskLevel::Low,
+        reversible: true,
+        permission: Permission::StandardUser,
+        capabilities: vec![Capability::PowerProfile],
+        supported_os: OsSupport::Windows10Plus,
+        cooldown_ms: 60_000,
+        timeout_ms: 5_000,
+        conflict_group: Some("power.plan".to_string()),
+        simulated,
+    }
+}
+
+/// Switches the OS power plan.
+///
+/// With [`SimulatedPowerScheme`] it changes in-memory state only (marked
+/// `simulated` in the descriptor and audit). With a real controller it changes
+/// the active Windows scheme, verifies it by reading it back, and restores the
+/// previous scheme on rollback.
+pub struct PowerPlanAction {
+    descriptor: ActionDescriptor,
+    controller: Box<dyn PowerSchemeController>,
+}
+
+impl PowerPlanAction {
+    /// In-memory action used by the default registry.
+    pub fn simulated() -> Self {
+        Self::from_controller(Box::new(SimulatedPowerScheme::default()), true)
+    }
+
+    /// Action backed by a real controller (the Windows adapter in the app).
+    pub fn with_controller(controller: Box<dyn PowerSchemeController>) -> Self {
+        Self::from_controller(controller, false)
+    }
+
+    fn from_controller(controller: Box<dyn PowerSchemeController>, simulated: bool) -> Self {
+        Self {
+            descriptor: power_descriptor(simulated),
+            controller,
+        }
+    }
+}
+
+impl OptimizationAction for PowerPlanAction {
     fn descriptor(&self) -> &ActionDescriptor {
         &self.descriptor
     }
@@ -281,13 +371,12 @@ impl OptimizationAction for SimulatedPowerPlanAction {
             .get("plan")
             .and_then(Value::as_str)
             .ok_or_else(|| ActionError::InvalidParams("missing string field `plan`".into()))?;
-        if POWER_PLANS.contains(&plan) {
-            Ok(())
-        } else {
-            Err(ActionError::InvalidParams(format!(
+        if self.controller.resolve(plan).is_none() {
+            return Err(ActionError::InvalidParams(format!(
                 "unknown power plan `{plan}`; expected one of {POWER_PLANS:?}"
-            )))
+            )));
         }
+        Ok(())
     }
 
     fn check_preconditions(&self, _state: &OptimizationState) -> Result<(), ActionError> {
@@ -304,28 +393,43 @@ impl OptimizationAction for SimulatedPowerPlanAction {
             .get("plan")
             .and_then(Value::as_str)
             .ok_or_else(|| ActionError::InvalidParams("missing `plan`".into()))?;
-        let before = json!({ "plan": state.power_plan });
+        let before = self.controller.active()?;
+        let target = self
+            .controller
+            .resolve(plan)
+            .ok_or_else(|| ActionError::InvalidParams(format!("unknown power plan `{plan}`")))?;
+        self.controller.apply(&target)?;
         state.power_plan = plan.to_string();
-        let after = json!({ "plan": state.power_plan });
+
         Ok(ActionOutcome {
-            before,
-            after,
-            details: format!("SIMULATED power plan switch to `{plan}` (no OS change)"),
+            before: scheme_json(&before),
+            after: scheme_json(&target),
+            details: if self.descriptor.simulated {
+                format!("SIMULATED power plan switch to `{plan}` (no OS change)")
+            } else {
+                format!("power plan switched to `{plan}`")
+            },
         })
     }
 
     fn verify(
         &self,
         outcome: &ActionOutcome,
-        state: &OptimizationState,
+        _state: &OptimizationState,
     ) -> Result<(), ActionError> {
-        let expected = outcome.after.get("plan").and_then(Value::as_str);
-        if Some(state.power_plan.as_str()) == expected {
+        let expected = outcome
+            .after
+            .get("guid")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let active = self.controller.active()?;
+        if active.guid == expected {
             Ok(())
         } else {
-            Err(ActionError::Verification(
-                "power plan was not applied".to_string(),
-            ))
+            Err(ActionError::Verification(format!(
+                "expected scheme {expected}, active is {}",
+                active.guid
+            )))
         }
     }
 
@@ -334,14 +438,27 @@ impl OptimizationAction for SimulatedPowerPlanAction {
         outcome: &ActionOutcome,
         state: &mut OptimizationState,
     ) -> Result<(), ActionError> {
-        let previous = outcome
-            .before
-            .get("plan")
-            .and_then(Value::as_str)
-            .ok_or_else(|| ActionError::Rollback("missing previous plan".to_string()))?;
-        state.power_plan = previous.to_string();
+        let previous = PowerSchemeState {
+            name: outcome
+                .before
+                .get("plan")
+                .and_then(Value::as_str)
+                .map(str::to_string),
+            guid: outcome
+                .before
+                .get("guid")
+                .and_then(Value::as_str)
+                .ok_or_else(|| ActionError::Rollback("missing previous scheme".to_string()))?
+                .to_string(),
+        };
+        self.controller.apply(&previous)?;
+        state.power_plan = previous.name.unwrap_or_else(|| "unknown".to_string());
         Ok(())
     }
+}
+
+fn scheme_json(scheme: &PowerSchemeState) -> Value {
+    json!({ "plan": scheme.name, "guid": scheme.guid })
 }
 
 #[cfg(test)]
@@ -394,7 +511,7 @@ mod tests {
 
     #[test]
     fn power_plan_is_simulated_and_reversible() {
-        let action = SimulatedPowerPlanAction::new();
+        let action = PowerPlanAction::simulated();
         assert!(action.descriptor().simulated);
         let mut state = OptimizationState::default();
         let params = json!({ "plan": "balanced" });
@@ -410,10 +527,67 @@ mod tests {
 
     #[test]
     fn power_plan_rejects_unknown_plan() {
-        let action = SimulatedPowerPlanAction::new();
+        let action = PowerPlanAction::simulated();
         assert!(matches!(
             action.validate_params(&json!({ "plan": "ultra" })),
             Err(ActionError::InvalidParams(_))
         ));
+    }
+
+    struct RecordingScheme {
+        current: std::sync::Mutex<PowerSchemeState>,
+        applied: std::sync::Mutex<Vec<String>>,
+    }
+
+    impl RecordingScheme {
+        fn new(plan: &str) -> Self {
+            Self {
+                current: std::sync::Mutex::new(PowerSchemeState {
+                    name: Some(plan.to_string()),
+                    guid: format!("real-{plan}"),
+                }),
+                applied: std::sync::Mutex::new(Vec::new()),
+            }
+        }
+    }
+
+    impl PowerSchemeController for std::sync::Arc<RecordingScheme> {
+        fn active(&self) -> Result<PowerSchemeState, ActionError> {
+            Ok(self.current.lock().expect("lock").clone())
+        }
+
+        fn resolve(&self, plan: &str) -> Option<PowerSchemeState> {
+            POWER_PLANS.contains(&plan).then(|| PowerSchemeState {
+                name: Some(plan.to_string()),
+                guid: format!("real-{plan}"),
+            })
+        }
+
+        fn apply(&self, scheme: &PowerSchemeState) -> Result<(), ActionError> {
+            self.applied.lock().expect("lock").push(scheme.guid.clone());
+            *self.current.lock().expect("lock") = scheme.clone();
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn real_controller_applies_verifies_and_restores() {
+        let controller = std::sync::Arc::new(RecordingScheme::new("high performance"));
+        let action = PowerPlanAction::with_controller(Box::new(controller.clone()));
+        assert!(!action.descriptor().simulated);
+        let mut state = OptimizationState::default();
+
+        let outcome = action
+            .execute(&json!({ "plan": "balanced" }), &mut state, 0)
+            .expect("execute");
+        action.verify(&outcome, &state).expect("verified");
+        assert_eq!(controller.active().expect("active").guid, "real-balanced");
+
+        action.rollback(&outcome, &mut state).expect("rollback");
+        assert_eq!(
+            controller.active().expect("active").guid,
+            "real-high performance"
+        );
+        assert_eq!(controller.applied.lock().expect("lock").len(), 2);
     }
 }

@@ -14,7 +14,10 @@ pub mod audit;
 pub mod executor;
 pub mod registry;
 
-pub use actions::{DeferAnalysisAction, SamplingIntervalAction, SimulatedPowerPlanAction};
+pub use actions::{
+    DeferAnalysisAction, PowerPlanAction, PowerSchemeController, PowerSchemeState,
+    SamplingIntervalAction, SimulatedPowerScheme,
+};
 pub use audit::{AuditEntry, AuditError, AuditSink, AuditStatus, InMemoryAudit, SqliteAudit};
 pub use executor::{ExecutionReport, Optimizer, OptimizerError, Proposal, default_registry};
 pub use registry::{

@@ -150,6 +150,7 @@ dependencies = [
 name = "aiso-windows-adapter"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
  "windows",
 ]
 

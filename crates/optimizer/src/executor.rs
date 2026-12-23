@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use aiso_safety::{ActionDescriptor, OperatingMode, SafetyContext, SafetyDecision, evaluate};
 use serde_json::Value;
 
-use crate::actions::{DeferAnalysisAction, SamplingIntervalAction, SimulatedPowerPlanAction};
+use crate::actions::{DeferAnalysisAction, PowerPlanAction, SamplingIntervalAction};
 use crate::audit::{AuditEntry, AuditError, AuditSink, AuditStatus};
 use crate::registry::{ActionError, ActionOutcome, ActionRegistry, OptimizationState};
 
@@ -59,7 +59,7 @@ pub fn default_registry() -> ActionRegistry {
     let mut registry = ActionRegistry::new();
     registry.register(Box::new(SamplingIntervalAction::new()));
     registry.register(Box::new(DeferAnalysisAction::new()));
-    registry.register(Box::new(SimulatedPowerPlanAction::new()));
+    registry.register(Box::new(PowerPlanAction::simulated()));
     registry
 }
 
