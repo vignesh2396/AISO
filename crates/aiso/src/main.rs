@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use aiso::pipeline::{purge_before, render_report, run_once_with_power};
+use aiso_assistant::{ActionHistoryEntry, Assistant, AssistantContext};
 use aiso_automation::{
     AutomationConfig, AutomationEngine, HardwareClass, Observation, SimulatedTarget,
     UserPreferences, persist_decision,
@@ -16,7 +17,7 @@ use aiso_discovery::{
     Evidence, PromotionCriteria, StrategyState, StrategyTemplate, ValidationOutcome,
     generate_candidates, load_latest_registry, save_registry,
 };
-use aiso_memory::Store;
+use aiso_memory::{MemoryDomain, Store};
 use aiso_optimizer::{AuditEntry, Optimizer, SqliteAudit, default_registry};
 use aiso_policy::{
     ExperimentConfig, NO_ACTION, NoActionPolicy, StaticPolicy, evaluate_policy, run_experiment,
@@ -42,6 +43,7 @@ COMMANDS:
     experiment          Compare the learned bandit policy with baselines (simulated)
     automate            Run the adaptive automation loop in simulation
     discover            Generate, evaluate and register candidate strategies (simulated)
+    ask                 Ask the offline local assistant a question
     report              Show recent telemetry samples
     info                Show hardware inventory and power status
     export              Export memory, telemetry and activity as JSON
@@ -70,6 +72,7 @@ OPTIONS:
     --rounds <N>        Automation rounds for `automate` [default: 6]
     --seed <N>          PRNG seed for `automate` [default: 1]
     --candidates <N>    Max candidates evaluated by `discover` [default: 6]
+    --query <TEXT>      Question for `ask`
 ";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,6 +84,7 @@ enum Command {
     Experiment,
     Automate,
     Discover,
+    Ask,
     Report,
     Info,
     Export,
@@ -112,6 +116,7 @@ struct Cli {
     rounds: u32,
     seed: u64,
     candidates: u32,
+    query: Option<String>,
 }
 
 fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
@@ -136,6 +141,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
     let mut rounds = 6;
     let mut seed = 1;
     let mut candidates = 6;
+    let mut query = None;
 
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
@@ -227,6 +233,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
                     .parse()
                     .map_err(|_| "--candidates must be a positive integer")?;
             }
+            "--query" => query = Some(iter.next().ok_or("--query needs a value")?),
             "sample" => command = Some(Command::Sample),
             "watch" => command = Some(Command::Watch),
             "classify" => command = Some(Command::Classify),
@@ -234,6 +241,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
             "experiment" => command = Some(Command::Experiment),
             "automate" => command = Some(Command::Automate),
             "discover" => command = Some(Command::Discover),
+            "ask" => command = Some(Command::Ask),
             "report" => command = Some(Command::Report),
             "info" => command = Some(Command::Info),
             "export" => command = Some(Command::Export),
@@ -266,6 +274,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
         rounds,
         seed,
         candidates,
+        query,
     })
 }
 
@@ -379,6 +388,7 @@ fn run(cli: &Cli) -> Result<(), String> {
         Command::Experiment => run_experiment_command(cli)?,
         Command::Automate => run_automation_command(cli, &store)?,
         Command::Discover => run_discover_command(cli, &store)?,
+        Command::Ask => run_ask_command(cli, &store)?,
         Command::Report => {
             let samples = store
                 .recent_samples(cli.limit)
@@ -418,6 +428,64 @@ fn run(cli: &Cli) -> Result<(), String> {
             tracing::info!(now = now_unix_ms(), "retention cleanup complete");
         }
         Command::Help => unreachable!("help handled before opening the database"),
+    }
+    Ok(())
+}
+
+fn run_ask_command(cli: &Cli, store: &Store) -> Result<(), String> {
+    let query = cli
+        .query
+        .as_deref()
+        .ok_or_else(|| "ask requires --query \"<question>\"".to_string())?;
+
+    let hardware = aiso_hardware::detect().ok();
+    let recent_samples = store.recent_samples(20).map_err(|err| err.to_string())?;
+    let recent_activity = store.recent_activity(20).map_err(|err| err.to_string())?;
+    let recent_actions = store
+        .recall(MemoryDomain::Experience, 100)
+        .map_err(|err| err.to_string())?
+        .into_iter()
+        .filter_map(|record| {
+            let content = record.content;
+            Some(ActionHistoryEntry {
+                action_id: content.get("action_id")?.as_str()?.to_string(),
+                status: content.get("status")?.as_str()?.to_string(),
+                recorded_at_ms: content.get("recorded_at_ms")?.as_i64()?,
+                summary: content
+                    .get("summary")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+            })
+        })
+        .collect();
+    let paused = store
+        .latest(MemoryDomain::Preference, "monitoring_paused")
+        .map_err(|err| err.to_string())?
+        .map(|entry| entry.content == serde_json::json!(true))
+        .unwrap_or(false);
+
+    let context = AssistantContext {
+        hardware,
+        recent_samples,
+        recent_actions,
+        recent_activity,
+        paused,
+    };
+    let response = Assistant::ask(query, &context);
+
+    println!("{}", response.answer);
+    if !response.evidence.is_empty() {
+        println!("\nevidence:");
+        for line in &response.evidence {
+            println!("  - {line}");
+        }
+    }
+    if !response.suggestions.is_empty() {
+        println!("\ntry:");
+        for line in &response.suggestions {
+            println!("  - {line}");
+        }
     }
     Ok(())
 }
@@ -986,6 +1054,13 @@ mod tests {
         assert_eq!(cli.command, Command::Automate);
         assert_eq!(cli.rounds, 3);
         assert_eq!(cli.seed, 7);
+    }
+
+    #[test]
+    fn parses_ask_query() {
+        let cli = parse(&["ask", "--query", "why is my laptop slow"]).expect("parse");
+        assert_eq!(cli.command, Command::Ask);
+        assert_eq!(cli.query.as_deref(), Some("why is my laptop slow"));
     }
 
     #[test]

@@ -8,11 +8,10 @@ It is **LLM-independent**: the core never calls OpenAI, Anthropic, Gemini, a
 local language model, or the internet. An LLM adapter may exist later as an
 optional plugin.
 
-> **Status: slice 7 (autonomous discovery).** Discovery is template-bounded and
-> offline: candidates are parameter combinations of approved actions, ranked by
-> measured evidence, and promoted only with explicit approval. The safety
-> controller is untouched. Default mode is OBSERVE_ONLY and no command modifies
-> the operating system.
+> **Status: slice 8 (local assistant).** The offline assistant answers
+> system-health, hardware, optimization-history, activity and workload-profile
+> questions from recorded data, and refuses to act. No LLM is involved and no
+> command modifies the operating system.
 
 ## Safety stance
 
@@ -69,6 +68,7 @@ cargo run -p aiso -- experiment --seeds 5 --steps 400 --eval-steps 200
 cargo run -p aiso -- automate --rounds 6 --seed 1
 cargo run -p aiso -- discover --candidates 6
 cargo run -p aiso -- discover --approve
+cargo run -p aiso -- ask --query "why is my laptop slow"
 cargo run -p aiso -- export --out memory.json
 cargo run -p aiso -- delete-data --yes
 cargo run -p aiso -- purge --before-ms 0

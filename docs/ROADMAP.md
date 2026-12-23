@@ -16,7 +16,7 @@ never pushes).
 | 5 | M5 Contextual Bandits | context/reward/replay, policy versioning, baselines, regression detection | **done** (simulated evaluation only) |
 | 6 | M6 Adaptive Automation | hardware/workload/battery/thermal profiles, scheduling, auto-rollback, explainable history (simulation first) | **done** (simulated target only) |
 | 7 | M7 Autonomous Discovery | template-bounded candidates, strategy registries, evidence-gated promotion, audit history | **done** (offline/simulated evaluation) |
-| 8 | M8 Local Assistant | offline command parser, intents, evidence-backed explanations | planned |
+| 8 | M8 Local Assistant | offline command parser, intents, evidence-backed explanations | **done** (CLI surface; desktop chat panel pending) |
 | 9 | M9 Hardware Compatibility | capability classes A–D, VM tests, honest benchmark report | planned |
 | 10 | M10 Release Hardening | packaging, migrations, crash/config recovery, security/privacy review, guides, checklist | planned |
 

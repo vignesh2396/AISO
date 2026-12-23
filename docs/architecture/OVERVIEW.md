@@ -38,7 +38,7 @@ stability of the machine — not by the cosmetic size of a CPU number.
 | Automation Engine | context-aware profile selection, scheduling, regression rollback | `crates/automation` | hardware/workload/battery/thermal/preference rules, switch cooldowns, before/after evaluation with automatic rollback, explainable history persisted in the Second Brain; simulated target only |
 | Discovery Engine | bounded candidate generation and evidence-gated promotion | `crates/discovery` | reviewed templates over approved actions only, experimental/validated/active/rejected lifecycle, audited transitions, explicit-approval promotion, registry persisted in the Second Brain; simulated evaluation |
 | Safety Controller | independent validation of every proposed action | `crates/safety` | deterministic capability/permission/OS/precondition/cooldown/conflict/mode evaluation, independent of the learning engine |
-| Desktop Assistant | offline command parsing, intents, evidence-backed explanations | `apps/desktop`, `crates/assistant` (planned) | observe-only Tauri dashboard; assistant intents planned |
+| Desktop Assistant | offline command parsing, intents, evidence-backed explanations | `crates/assistant`, `apps/desktop` | deterministic parser + intent classification, evidence-backed slow/CPU/memory/battery/hardware/history/activity/error answers, workload profile recommendations, safe refusal for acting requests and unknown input; no LLM; desktop chat panel pending |
 
 ## 4. Data flow
 
