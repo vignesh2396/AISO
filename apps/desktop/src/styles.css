@@ -77,10 +77,10 @@ h2 {
   font-size: 13px;
 }
 
-.update-message {
-  margin: 0;
-  color: #94a3b8;
-  font-size: 12px;
+.update-banner-error {
+  border-color: #7f1d1d;
+  background: #2a0f0f;
+  color: #fecaca;
 }
 
 .button {

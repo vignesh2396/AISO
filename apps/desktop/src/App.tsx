@@ -91,13 +91,16 @@ export default function App() {
   const installUpdate = useCallback(async () => {
     setUpdating(true);
     setUpdateProgress(null);
+    setUpdateMessage(null);
     try {
       await installPendingUpdate((downloaded, total) => {
         setUpdateProgress(total ? downloaded / total : null);
       });
     } catch (err) {
       setUpdating(false);
-      setUpdateMessage(`Update failed: ${String(err)}`);
+      setUpdateMessage(
+        `Update failed: ${String(err)} - quit AISO from the tray (Quit), then run the installer again.`,
+      );
     }
   }, []);
 
@@ -181,7 +184,14 @@ export default function App() {
           </button>
         </div>
       )}
-      {updateMessage && <p className="update-message">{updateMessage}</p>}
+      {updateMessage && (
+        <div className="update-banner update-banner-error">
+          <span>{updateMessage}</span>
+          <button className="button" onClick={() => void checkUpdates()}>
+            Retry check
+          </button>
+        </div>
+      )}
 
       <section className="cards">
         <MetricCard
