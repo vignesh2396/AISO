@@ -8,11 +8,9 @@ It is **LLM-independent**: the core never calls OpenAI, Anthropic, Gemini, a
 local language model, or the internet. An LLM adapter may exist later as an
 optional plugin.
 
-> **Status: slice 1 (system observer).** CPU, memory, process, disk-throughput,
-> thermal and power telemetry are implemented and tested; hardware inventory and
-> a Tauri dashboard exist; preliminary overhead was measured at 0.08% CPU and
-> 16.7 MiB RSS on the development machine. No command modifies the operating
-> system.
+> **Status: slice 2 (Second Brain).** Six memory domains with versioned history,
+> confidence tracking, retention, export and delete-all are implemented on top
+> of the observer from slice 1. No command modifies the operating system.
 
 ## Safety stance
 
@@ -62,6 +60,8 @@ cargo run -p aiso -- info            # hardware inventory + power status
 cargo run -p aiso -- sample          # capture one sample into %LOCALAPPDATA%\AISO\aiso.db
 cargo run -p aiso -- watch --interval 5 --duration 60
 cargo run -p aiso -- report          # show recent samples
+cargo run -p aiso -- export --out memory.json
+cargo run -p aiso -- delete-data --yes
 cargo run -p aiso -- purge --before-ms 0
 ```
 

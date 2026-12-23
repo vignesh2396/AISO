@@ -6,6 +6,8 @@ use std::sync::Mutex;
 use aiso_telemetry::{PowerSource, ProcessInfo, Snapshot};
 use rusqlite::{Connection, OptionalExtension, params};
 
+use crate::domains::MemoryDomain;
+
 /// Ordered list of schema migrations.
 ///
 /// Each entry is `(version, SQL)`. Versions are applied exactly once and
@@ -20,10 +22,14 @@ const MIGRATIONS: &[(i64, &str)] = &[
         2,
         include_str!("../../../database/migrations/0002_process_samples.sql"),
     ),
+    (
+        3,
+        include_str!("../../../database/migrations/0003_second_brain.sql"),
+    ),
 ];
 
 /// A telemetry sample as stored in the database.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct StoredSample {
     /// Database row id.
     pub id: i64,
@@ -38,6 +44,8 @@ pub struct RetentionReport {
     pub deleted_samples: usize,
     /// Number of activity rows deleted.
     pub deleted_activities: usize,
+    /// Number of ephemeral memory entries deleted.
+    pub deleted_memories: usize,
 }
 
 /// Errors raised by the memory layer.
@@ -60,6 +68,15 @@ pub enum MemoryError {
     /// Filesystem access failed while preparing the database.
     #[error("filesystem error: {0}")]
     Io(#[from] std::io::Error),
+    /// Stored or supplied JSON is invalid.
+    #[error("json error: {0}")]
+    Json(serde_json::Error),
+    /// A stored record does not match the schema.
+    #[error("corrupt memory record: {0}")]
+    CorruptRecord(String),
+    /// Confidence must be a finite value in `0.0..=1.0`.
+    #[error("invalid confidence: {0}")]
+    InvalidConfidence(f32),
     /// An unsigned value does not fit in SQLite's signed 64-bit integer.
     #[error("value for {field} is out of range: {value}")]
     ValueOutOfRange {
@@ -78,7 +95,7 @@ impl From<std::sync::PoisonError<std::sync::MutexGuard<'_, Connection>>> for Mem
 
 /// Thread-safe handle to the AISO SQLite database.
 pub struct Store {
-    conn: Mutex<Connection>,
+    pub(crate) conn: Mutex<Connection>,
 }
 
 impl Store {
@@ -283,8 +300,18 @@ impl Store {
         Ok(count as u64)
     }
 
-    /// Deletes telemetry and activity rows older than `cutoff_ms`.
+    /// Deletes time-series rows older than `cutoff_ms`.
+    ///
+    /// Ephemeral memory domains are pruned too; policy and preference entries
+    /// are user knowledge and stay until explicitly deleted.
     pub fn purge_before(&self, cutoff_ms: i64) -> Result<RetentionReport, MemoryError> {
+        let ephemeral_domains = MemoryDomain::ALL
+            .into_iter()
+            .filter(|domain| domain.is_ephemeral())
+            .map(|domain| format!("'{}'", domain.as_str()))
+            .collect::<Vec<_>>()
+            .join(",");
+
         let conn = self.conn.lock()?;
         let deleted_samples = conn.execute(
             "DELETE FROM telemetry_samples WHERE captured_at_ms < ?1",
@@ -294,9 +321,17 @@ impl Store {
             "DELETE FROM activity_memory WHERE observed_at_ms < ?1",
             [cutoff_ms],
         )?;
+        let deleted_memories = conn.execute(
+            &format!(
+                "DELETE FROM memory_entries
+                 WHERE created_at_ms < ?1 AND domain IN ({ephemeral_domains})"
+            ),
+            [cutoff_ms],
+        )?;
         Ok(RetentionReport {
             deleted_samples,
             deleted_activities,
+            deleted_memories,
         })
     }
 
@@ -312,7 +347,7 @@ impl Store {
 }
 
 /// Converts an optional unsigned metric into SQLite's signed 64-bit space.
-fn sql_u64(field: &'static str, value: Option<u64>) -> Result<Option<i64>, MemoryError> {
+pub(crate) fn sql_u64(field: &'static str, value: Option<u64>) -> Result<Option<i64>, MemoryError> {
     value
         .map(|value| {
             i64::try_from(value).map_err(|_| MemoryError::ValueOutOfRange { field, value })
@@ -321,7 +356,7 @@ fn sql_u64(field: &'static str, value: Option<u64>) -> Result<Option<i64>, Memor
 }
 
 /// Inverse of [`sql_u64`]; negative (corrupt) values are treated as missing.
-fn from_sql_u64(value: Option<i64>) -> Option<u64> {
+pub(crate) fn from_sql_u64(value: Option<i64>) -> Option<u64> {
     let value = value?;
     match u64::try_from(value) {
         Ok(value) => Some(value),
@@ -471,6 +506,44 @@ mod tests {
         ));
         // The transaction rolled back: no partial sample.
         assert_eq!(store.sample_count().expect("count"), 0);
+    }
+
+    #[test]
+    fn purge_keeps_policy_and_preference_knowledge() {
+        let store = Store::open_in_memory().expect("open");
+        {
+            let conn = store.conn.lock().expect("lock");
+            for domain in ["hardware", "experience", "failure", "policy", "preference"] {
+                conn.execute(
+                    "INSERT INTO memory_entries
+                         (domain, key, content_json, confidence, created_at_ms, updated_at_ms)
+                     VALUES (?1, NULL, '{}', 0.5, 100, 100)",
+                    [domain],
+                )
+                .expect("insert");
+            }
+        }
+
+        let report = store.purge_before(200).expect("purge");
+
+        assert_eq!(report.deleted_memories, 3);
+        assert_eq!(
+            store.recall(MemoryDomain::Policy, 10).expect("query").len(),
+            1
+        );
+        assert_eq!(
+            store
+                .recall(MemoryDomain::Preference, 10)
+                .expect("query")
+                .len(),
+            1
+        );
+        assert!(
+            store
+                .recall(MemoryDomain::Hardware, 10)
+                .expect("query")
+                .is_empty()
+        );
     }
 
     fn process_strategy() -> impl Strategy<Value = ProcessInfo> {

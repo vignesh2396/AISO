@@ -13,7 +13,7 @@ use aiso_telemetry::{SysinfoSource, now_unix_ms};
 use aiso_windows_adapter::power_status;
 
 const USAGE: &str = "\
-AISO - Adaptive AI System Optimizer (slice 1)
+AISO - Adaptive AI System Optimizer (slice 2)
 
 USAGE:
     aiso [OPTIONS] <COMMAND>
@@ -23,15 +23,19 @@ COMMANDS:
     watch               Capture samples in the foreground until stopped
     report              Show recent telemetry samples
     info                Show hardware inventory and power status
+    export              Export memory, telemetry and activity as JSON
+    delete-data         Delete all locally stored data (requires --yes)
     purge               Delete samples older than --before-ms
     help                Show this help
 
 OPTIONS:
-    --db <PATH>         SQLite database path [default: aiso.db]
+    --db <PATH>         SQLite database path [default: %LOCALAPPDATA%\\AISO\\aiso.db]
     --limit <N>         Max rows for `report` [default: 20]
     --interval <SECS>   Sampling interval for `watch` [default: 5]
     --duration <SECS>   Stop `watch` after N seconds [default: 0 = until Ctrl+C]
     --before-ms <MS>    Cutoff timestamp for `purge`
+    --out <PATH>        Write `export` output to a file instead of stdout
+    --yes               Confirm `delete-data`
 ";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +44,8 @@ enum Command {
     Watch,
     Report,
     Info,
+    Export,
+    DeleteData,
     Purge,
     Help,
 }
@@ -52,6 +58,8 @@ struct Cli {
     before_ms: Option<i64>,
     interval_secs: u64,
     duration_secs: u64,
+    out_path: Option<PathBuf>,
+    yes: bool,
 }
 
 fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
@@ -61,6 +69,8 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
     let mut before_ms = None;
     let mut interval_secs = 5;
     let mut duration_secs = 0;
+    let mut out_path = None;
+    let mut yes = false;
 
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
@@ -95,10 +105,14 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
                     .parse()
                     .map_err(|_| "--duration must be a whole number of seconds")?;
             }
+            "--out" => out_path = Some(PathBuf::from(iter.next().ok_or("--out needs a value")?)),
+            "--yes" => yes = true,
             "sample" => command = Some(Command::Sample),
             "watch" => command = Some(Command::Watch),
             "report" => command = Some(Command::Report),
             "info" => command = Some(Command::Info),
+            "export" => command = Some(Command::Export),
+            "delete-data" => command = Some(Command::DeleteData),
             "purge" => command = Some(Command::Purge),
             "help" | "--help" | "-h" => command = Some(Command::Help),
             other => return Err(format!("unknown argument: {other}")),
@@ -112,6 +126,8 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
         before_ms,
         interval_secs,
         duration_secs,
+        out_path,
+        yes,
     })
 }
 
@@ -189,6 +205,26 @@ fn run(cli: &Cli) -> Result<(), String> {
             print!("{}", render_report(&samples));
         }
         Command::Info => print_hardware_info()?,
+        Command::Export => {
+            let export = store.export_all(cli.limit).map_err(|err| err.to_string())?;
+            let json = serde_json::to_string_pretty(&export).map_err(|err| err.to_string())?;
+            match &cli.out_path {
+                Some(path) => {
+                    std::fs::write(path, json).map_err(|err| err.to_string())?;
+                    println!("exported to {}", path.display());
+                }
+                None => println!("{json}"),
+            }
+        }
+        Command::DeleteData => {
+            if !cli.yes {
+                return Err("delete-data permanently removes local data; re-run with --yes".into());
+            }
+            store
+                .delete_all_user_data()
+                .map_err(|err| err.to_string())?;
+            println!("deleted all locally stored AISO data");
+        }
         Command::Purge => {
             let before_ms = cli
                 .before_ms
@@ -309,6 +345,21 @@ mod tests {
     #[test]
     fn parses_info_command() {
         assert_eq!(parse(&["info"]).expect("parse").command, Command::Info);
+    }
+
+    #[test]
+    fn parses_export_options() {
+        let cli = parse(&["export", "--out", "memory.json", "--limit", "50"]).expect("parse");
+        assert_eq!(cli.command, Command::Export);
+        assert_eq!(cli.out_path, Some(PathBuf::from("memory.json")));
+        assert_eq!(cli.limit, 50);
+    }
+
+    #[test]
+    fn parses_delete_data_confirmation() {
+        let cli = parse(&["delete-data", "--yes"]).expect("parse");
+        assert_eq!(cli.command, Command::DeleteData);
+        assert!(cli.yes);
     }
 
     #[test]
