@@ -53,6 +53,16 @@ export interface PowerStatus {
   charging: boolean | null;
 }
 
+export const monitoringPaused = () => invoke<boolean>("monitoring_paused");
+
+export const setMonitoringPaused = (paused: boolean) =>
+  invoke<void>("set_monitoring_paused", { paused });
+
+export const getStartAtLogin = () => invoke<boolean>("get_start_at_login");
+
+export const setStartAtLogin = (enabled: boolean) =>
+  invoke<void>("set_start_at_login", { enabled });
+
 export const sampleNow = () => invoke<StoredSample>("sample_now");
 
 export const recentSamples = (limit = 60) =>

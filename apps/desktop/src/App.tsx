@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   formatBytes,
   formatPercent,
   formatRate,
   getHardwareProfile,
   getPowerStatus,
+  getStartAtLogin,
   memoryPercent,
+  monitoringPaused,
   recentSamples,
-  sampleNow,
+  setMonitoringPaused,
+  setStartAtLogin,
   type HardwareProfile,
   type PowerStatus,
   type StoredSample,
@@ -25,9 +28,8 @@ export default function App() {
   const [hardware, setHardware] = useState<HardwareProfile | null>(null);
   const [power, setPower] = useState<PowerStatus | null>(null);
   const [paused, setPaused] = useState(false);
+  const [startAtLogin, setStartAtLoginState] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const pausedRef = useRef(paused);
-  pausedRef.current = paused;
 
   const refreshHistory = useCallback(async () => {
     const rows = await recentSamples(HISTORY_LIMIT);
@@ -35,9 +37,8 @@ export default function App() {
   }, []);
 
   const tick = useCallback(async () => {
-    if (pausedRef.current) return;
     try {
-      await sampleNow();
+      // The Rust backend samples in the background; the UI only reads.
       await refreshHistory();
       setPower(await getPowerStatus());
       setError(null);
@@ -46,9 +47,37 @@ export default function App() {
     }
   }, [refreshHistory]);
 
+  const togglePause = useCallback(async () => {
+    const next = !paused;
+    try {
+      await setMonitoringPaused(next);
+      setPaused(next);
+      setError(null);
+    } catch (err) {
+      setError(String(err));
+    }
+  }, [paused]);
+
+  const toggleStartAtLogin = useCallback(async () => {
+    const next = !startAtLogin;
+    try {
+      await setStartAtLogin(next);
+      setStartAtLoginState(next);
+      setError(null);
+    } catch (err) {
+      setError(String(err));
+    }
+  }, [startAtLogin]);
+
   useEffect(() => {
     getHardwareProfile()
       .then(setHardware)
+      .catch((err) => setError(String(err)));
+    monitoringPaused()
+      .then(setPaused)
+      .catch((err) => setError(String(err)));
+    getStartAtLogin()
+      .then(setStartAtLoginState)
       .catch((err) => setError(String(err)));
     refreshHistory().catch((err) => setError(String(err)));
     void tick();
@@ -77,9 +106,17 @@ export default function App() {
               telemetry error
             </span>
           )}
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={startAtLogin}
+              onChange={() => void toggleStartAtLogin()}
+            />
+            Start at login
+          </label>
           <button
             className={paused ? "button button-warn" : "button"}
-            onClick={() => setPaused((value) => !value)}
+            onClick={() => void togglePause()}
           >
             {paused ? "Resume monitoring" : "Pause monitoring"}
           </button>
@@ -145,7 +182,8 @@ export default function App() {
       </div>
 
       <footer className="footer">
-        Sampling every {POLL_MS / 1000} s · all data stays on this machine ·
+        Sampling every {POLL_MS / 1000} s in the background · closing the
+        window keeps AISO in the tray · all data stays on this machine ·
         OBSERVE_ONLY
       </footer>
     </main>
