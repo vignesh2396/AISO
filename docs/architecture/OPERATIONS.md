@@ -18,17 +18,28 @@ npm install
 npm run tauri dev
 ```
 
-## Installer packaging (designed, not yet built)
+## Installer packaging (produced, not yet verified)
 
-The desktop app is a Tauri 2 bundle: `npm run tauri build` produces an NSIS/MSI
-installer plus the release executable. A release installer must additionally:
+The desktop app is a Tauri 2 bundle. `npm run tauri build` produces a per-user
+NSIS installer (no elevation):
+
+```
+apps/desktop/src-tauri/target/release/bundle/nsis/AISO_0.1.0_x64-setup.exe
+```
+
+It installs the dashboard under `%LOCALAPPDATA%` with a Start Menu entry and an
+uninstaller. The CLI (`cargo build --release -p aiso`) is a separate developer
+tool and is not part of the installer.
+
+A release installer must additionally:
 
 - be code-signed (not configured yet),
-- install per-user (no elevation) into `%LOCALAPPDATA%`,
+- be verified by a clean install/uninstall on a Windows 11 VM,
 - never enable a service or startup task silently,
-- keep user data in `%LOCALAPPDATA%\AISO` so upgrades do not touch it.
+- keep user data in `%LOCALAPPDATA%\AISO` so upgrades and uninstalls do not
+  touch it (uninstall leaves data; `delete-data --yes` removes it).
 
-**Status: not built. No installer exists in this repository yet.**
+**Status: installer produced; signing and clean-machine verification pending.**
 
 ## Uninstall
 

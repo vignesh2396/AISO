@@ -12,8 +12,8 @@ what is still missing. Do not claim readiness until every required gate passes.
 | 3 | Frontend tests and typecheck | **done** | 6 Vitest tests, `tsc --noEmit` |
 | 4 | Desktop app compiles (debug) | **done** | `cargo check` in `apps/desktop/src-tauri` |
 | 5 | Desktop app release build | **done** | `tauri build --no-bundle` produced `apps/desktop/src-tauri/target/release/aiso-desktop.exe` (release, 7m50s, 2026-12-23) |
-| 6 | Installer produced and test-installed | **pending** | no installer built yet |
-| 7 | Clean uninstall verified | **pending** | documented procedure in OPERATIONS.md |
+| 6 | Installer produced and test-installed | **partial** | `AISO_0.1.0_x64-setup.exe` (NSIS, per-user, 2.66 MiB) produced; install/uninstall not yet verified on a clean machine |
+| 7 | Clean uninstall verified | **pending** | documented procedure in OPERATIONS.md; installer includes an uninstaller |
 | 8 | Code signing | **pending** | no certificate configured |
 | 9 | Dependency advisory scan (`cargo audit`) | **pending** | tool not installed; exact commands in DEPENDENCY_REVIEW.md |
 | 10 | Permission review | **done** | PERMISSION_REVIEW.md |
