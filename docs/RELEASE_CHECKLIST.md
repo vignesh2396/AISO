@@ -26,7 +26,7 @@ what is still missing. Do not claim readiness until every required gate passes.
 | 17 | User guide and troubleshooting | **done** | docs/user-guide |
 | 18 | Benchmark summary | **done** | docs/benchmarks/SUMMARY.md |
 | 19 | Known limitations documented | **done** | docs/KNOWN_LIMITATIONS.md |
-| 20 | Real optimization actions validated | **pending** | power-plan action is simulated; needs explicit authorization |
+| 20 | Real optimization actions validated | **pending** | power-plan action is simulated; real execution needs explicit authorization and real-system validation |
 
 ## Release definition of done
 

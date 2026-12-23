@@ -63,8 +63,9 @@ OPTIONS:
     --list              List registered actions for `optimize`
     --action <ID>       Action id for `optimize`
     --param <K=V>       Action parameter for `optimize` (repeatable)
-    --mode <MODE>       observe_only | assisted [default: observe_only]
+    --mode <MODE>       observe_only | assisted | autonomous_safe [default: observe_only]
     --approve           User approval required by assisted mode
+    --authorize-autonomy  Required to run autonomous_safe (low-risk actions without asking)
     --dry-run           Validate and report without applying anything
     --rollback-after    Undo the action right after executing it
     --steps <N>         Training steps per seed for `experiment` [default: 400]
@@ -119,6 +120,7 @@ struct Cli {
     candidates: u32,
     query: Option<String>,
     config_path: Option<PathBuf>,
+    authorize_autonomy: bool,
 }
 
 fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
@@ -145,6 +147,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
     let mut candidates = 6;
     let mut query = None;
     let mut config_path = None;
+    let mut authorize_autonomy = false;
 
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
@@ -240,6 +243,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
             "--config" => {
                 config_path = Some(PathBuf::from(iter.next().ok_or("--config needs a value")?))
             }
+            "--authorize-autonomy" => authorize_autonomy = true,
             "sample" => command = Some(Command::Sample),
             "watch" => command = Some(Command::Watch),
             "classify" => command = Some(Command::Classify),
@@ -282,6 +286,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
         candidates,
         query,
         config_path,
+        authorize_autonomy,
     })
 }
 
@@ -781,10 +786,12 @@ fn run_experiment_command(cli: &Cli) -> Result<(), String> {
 
 fn run_optimize(cli: &Cli, store: &Store) -> Result<(), String> {
     let mode = OperatingMode::from_label(cli.mode.as_deref().unwrap_or("observe_only"))
-        .ok_or_else(|| "unknown --mode; use observe_only or assisted".to_string())?;
-    if mode == OperatingMode::AutonomousSafe {
+        .ok_or_else(|| {
+            "unknown --mode; use observe_only, assisted or autonomous_safe".to_string()
+        })?;
+    if mode == OperatingMode::AutonomousSafe && !cli.authorize_autonomy {
         return Err(
-            "autonomous_safe is disabled in this build (separate authorization required)"
+            "autonomous_safe applies low-risk actions without asking; re-run with --authorize-autonomy"
                 .to_string(),
         );
     }
@@ -809,7 +816,8 @@ fn run_optimize(cli: &Cli, store: &Store) -> Result<(), String> {
         .ok_or_else(|| "optimize requires --action <id> (or --list)".to_string())?;
     let params = params_to_json(&cli.params);
     let audit = SqliteAudit::new(store);
-    let mut optimizer = Optimizer::new(default_registry(), mode, &audit);
+    let mut optimizer = Optimizer::new(default_registry(), mode, &audit)
+        .with_autonomy_authorized(mode == OperatingMode::AutonomousSafe);
 
     println!("mode:     {}", mode.as_str());
     println!("action:   {action_id}");
@@ -1070,6 +1078,19 @@ mod tests {
         assert_eq!(cli.command, Command::Automate);
         assert_eq!(cli.rounds, 3);
         assert_eq!(cli.seed, 7);
+    }
+
+    #[test]
+    fn parses_autonomy_authorization() {
+        let cli = parse(&[
+            "optimize",
+            "--mode",
+            "autonomous_safe",
+            "--authorize-autonomy",
+        ])
+        .expect("parse");
+        assert!(cli.authorize_autonomy);
+        assert_eq!(cli.mode.as_deref(), Some("autonomous_safe"));
     }
 
     #[test]

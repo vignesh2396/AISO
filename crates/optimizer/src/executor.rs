@@ -86,8 +86,12 @@ impl<'a> Optimizer<'a> {
         }
     }
 
-    /// Marks autonomy as authorized. Only tests call this: real builds keep
-    /// AUTONOMOUS_SAFE disabled until separately authorized and validated.
+    /// Marks autonomy as authorized for this executor instance.
+    ///
+    /// Called only by tests or by an explicitly authorized CLI invocation
+    /// (`--mode autonomous_safe --authorize-autonomy`). The safety controller
+    /// still restricts autonomous execution to low-risk, reversible,
+    /// registered actions with allowed capabilities.
     pub fn with_autonomy_authorized(mut self, authorized: bool) -> Self {
         self.autonomy_authorized = authorized;
         self

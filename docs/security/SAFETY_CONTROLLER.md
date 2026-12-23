@@ -44,8 +44,9 @@ logged-in user.
 5. Every applied action is verified and rolled back if verification fails.
 6. Every attempt has an audit record.
 7. Cooldowns survive process restarts through the persisted audit trail.
-8. `AUTONOMOUS_SAFE` stays disabled unless a caller explicitly authorizes it
-   (only tests do; the CLI refuses the mode).
+8. `AUTONOMOUS_SAFE` runs only when the caller explicitly authorizes it
+   (`--mode autonomous_safe --authorize-autonomy`), and even then only
+   low-risk, reversible, registered actions with allowed capabilities.
 
 ## What is simulated
 
