@@ -8,8 +8,10 @@ rust-version.workspace = true
 
 [dependencies]
 aiso-core.workspace = true
+aiso-hardware.workspace = true
 aiso-memory.workspace = true
 aiso-telemetry.workspace = true
+aiso-windows-adapter.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

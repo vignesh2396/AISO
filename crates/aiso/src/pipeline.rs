@@ -1,7 +1,8 @@
 //! The end-to-end path: observe → persist → report.
 
 use aiso_memory::{MemoryError, RetentionReport, Store, StoredSample};
-use aiso_telemetry::{TelemetryError, TelemetrySource};
+use aiso_telemetry::{PowerSource, Snapshot, TelemetryError, TelemetrySource};
+use aiso_windows_adapter::PowerStatus;
 
 /// Errors raised by the application pipeline.
 #[derive(Debug, thiserror::Error)]
@@ -16,9 +17,38 @@ pub enum AppError {
 
 /// Captures one snapshot from `source` and stores it.
 pub fn run_once(source: &mut dyn TelemetrySource, store: &Store) -> Result<StoredSample, AppError> {
-    let snapshot = source.sample()?;
+    run_once_with_power(source, store, None)
+}
+
+/// Captures one snapshot, enriches it with power data, and stores it.
+pub fn run_once_with_power(
+    source: &mut dyn TelemetrySource,
+    store: &Store,
+    power: Option<PowerStatus>,
+) -> Result<StoredSample, AppError> {
+    let mut snapshot = source.sample()?;
+    merge_power(&mut snapshot, power);
     let id = store.insert_sample(&snapshot)?;
     Ok(StoredSample { id, snapshot })
+}
+
+/// Copies power-source and battery readings into a snapshot.
+///
+/// Values the OS does not know (`None`) never overwrite a known value.
+pub fn merge_power(snapshot: &mut Snapshot, power: Option<PowerStatus>) {
+    let Some(power) = power else {
+        return;
+    };
+    if let Some(on_ac) = power.on_ac {
+        snapshot.power_source = Some(if on_ac {
+            PowerSource::Ac
+        } else {
+            PowerSource::Battery
+        });
+    }
+    if let Some(percent) = power.battery_percent {
+        snapshot.battery_percent = Some(percent);
+    }
 }
 
 /// Applies retention cleanup and returns what was removed.
@@ -99,6 +129,72 @@ mod tests {
 
         assert!(matches!(err, AppError::Telemetry(_)));
         assert_eq!(store.sample_count().expect("count"), 0);
+    }
+
+    #[test]
+    fn merge_power_fills_source_and_battery() {
+        let mut snapshot = Snapshot::default();
+        merge_power(
+            &mut snapshot,
+            Some(PowerStatus {
+                has_battery: true,
+                on_ac: Some(false),
+                battery_percent: Some(42),
+                charging: Some(true),
+            }),
+        );
+        assert_eq!(snapshot.power_source, Some(PowerSource::Battery));
+        assert_eq!(snapshot.battery_percent, Some(42));
+    }
+
+    #[test]
+    fn merge_power_keeps_known_values_when_os_is_unsure() {
+        let mut snapshot = Snapshot {
+            power_source: Some(PowerSource::Ac),
+            battery_percent: Some(90),
+            ..Snapshot::default()
+        };
+        merge_power(
+            &mut snapshot,
+            Some(PowerStatus {
+                has_battery: true,
+                on_ac: None,
+                battery_percent: None,
+                charging: None,
+            }),
+        );
+        assert_eq!(snapshot.power_source, Some(PowerSource::Ac));
+        assert_eq!(snapshot.battery_percent, Some(90));
+    }
+
+    #[test]
+    fn merge_power_is_a_noop_without_platform_data() {
+        let mut snapshot = Snapshot::default();
+        merge_power(&mut snapshot, None);
+        assert_eq!(snapshot, Snapshot::default());
+    }
+
+    #[test]
+    fn run_once_with_power_persists_enriched_sample() {
+        let store = Store::open_in_memory().expect("store");
+        let mut source = MockSource::new(vec![snapshot(7)]);
+
+        let stored = run_once_with_power(
+            &mut source,
+            &store,
+            Some(PowerStatus {
+                has_battery: true,
+                on_ac: Some(true),
+                battery_percent: Some(55),
+                charging: Some(false),
+            }),
+        )
+        .expect("pipeline");
+
+        assert_eq!(stored.snapshot.power_source, Some(PowerSource::Ac));
+        assert_eq!(stored.snapshot.battery_percent, Some(55));
+        let rows = store.recent_samples(1).expect("read back");
+        assert_eq!(rows[0].snapshot.battery_percent, Some(55));
     }
 
     #[test]

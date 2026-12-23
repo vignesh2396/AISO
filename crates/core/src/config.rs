@@ -13,6 +13,22 @@ pub const MIN_SAMPLING_INTERVAL_SECS: u64 = 1;
 /// Default sampling interval, in seconds (see the performance requirements).
 pub const DEFAULT_SAMPLING_INTERVAL_SECS: u64 = 5;
 
+/// Per-user directory for AISO data (database, logs, exports).
+///
+/// Uses `%LOCALAPPDATA%\AISO` on Windows and the system temp directory when no
+/// local data directory is available.
+pub fn default_data_dir() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("AISO")
+}
+
+/// Default SQLite database location shared by the service and the UI.
+pub fn default_db_path() -> PathBuf {
+    default_data_dir().join("aiso.db")
+}
+
 /// Runtime configuration for the AISO core service.
 ///
 /// Unknown keys are rejected on purpose: a typo in a safety-relevant setting
@@ -33,7 +49,7 @@ impl Default for Config {
         Self {
             sampling_interval_secs: DEFAULT_SAMPLING_INTERVAL_SECS,
             retention_days: 30,
-            db_path: PathBuf::from("aiso.db"),
+            db_path: default_db_path(),
         }
     }
 }
@@ -91,8 +107,14 @@ mod tests {
         let config = Config::default();
         assert_eq!(config.sampling_interval_secs, 5);
         assert_eq!(config.retention_days, 30);
-        assert_eq!(config.db_path, PathBuf::from("aiso.db"));
+        assert_eq!(config.db_path, default_db_path());
         config.validate().expect("defaults must be valid");
+    }
+
+    #[test]
+    fn default_db_path_is_under_aiso_data_dir() {
+        assert!(default_db_path().starts_with(default_data_dir()));
+        assert_eq!(default_db_path().file_name().unwrap(), "aiso.db");
     }
 
     #[test]

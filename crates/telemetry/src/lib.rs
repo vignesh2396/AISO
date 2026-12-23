@@ -45,6 +45,22 @@ impl PowerSource {
     }
 }
 
+/// One process observed during a sample.
+///
+/// Only identity and resource consumption are recorded: no window titles,
+/// command lines, document names or user content.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProcessInfo {
+    /// Process id.
+    pub pid: u32,
+    /// Executable name.
+    pub name: String,
+    /// CPU usage in percent (may exceed 100 on multi-core systems).
+    pub cpu_usage_pct: Option<f32>,
+    /// Resident memory in bytes.
+    pub memory_bytes: u64,
+}
+
 /// One point-in-time observation of the machine.
 ///
 /// Fields are `Option` because sensors come and go: a desktop has no battery,
@@ -70,6 +86,8 @@ pub struct Snapshot {
     pub power_source: Option<PowerSource>,
     /// Hottest available thermal reading, degrees Celsius.
     pub thermal_celsius: Option<f32>,
+    /// Bounded list of the most memory-hungry processes.
+    pub top_processes: Vec<ProcessInfo>,
 }
 
 impl Snapshot {

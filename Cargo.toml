@@ -3,8 +3,10 @@ resolver = "3"
 members = [
     "crates/aiso",
     "crates/core",
+    "crates/hardware",
     "crates/memory",
     "crates/telemetry",
+    "crates/windows-adapter",
 ]
 
 [workspace.package]
@@ -16,11 +18,14 @@ rust-version = "1.95"
 [workspace.dependencies]
 # Internal crates
 aiso-core = { path = "crates/core" }
+aiso-hardware = { path = "crates/hardware" }
 aiso-memory = { path = "crates/memory" }
 aiso-telemetry = { path = "crates/telemetry" }
+aiso-windows-adapter = { path = "crates/windows-adapter" }
 
 # Serialization / configuration
 serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1"
 toml = "1.2.3"
 
 # Storage

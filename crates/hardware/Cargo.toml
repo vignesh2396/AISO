@@ -1,0 +1,15 @@
+[package]
+name = "aiso-hardware"
+description = "Hardware inventory and capability detection for AISO"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+sysinfo.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
