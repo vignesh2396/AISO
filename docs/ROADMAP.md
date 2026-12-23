@@ -17,7 +17,7 @@ never pushes).
 | 6 | M6 Adaptive Automation | hardware/workload/battery/thermal profiles, scheduling, auto-rollback, explainable history (simulation first) | **done** (simulated target only) |
 | 7 | M7 Autonomous Discovery | template-bounded candidates, strategy registries, evidence-gated promotion, audit history | **done** (offline/simulated evaluation) |
 | 8 | M8 Local Assistant | offline command parser, intents, evidence-backed explanations | **done** (CLI surface; desktop chat panel pending) |
-| 9 | M9 Hardware Compatibility | capability classes A–D, VM tests, honest benchmark report | planned |
+| 9 | M9 Hardware Compatibility | capability classes A–D, VM tests, honest benchmark report | **done** (functional matrix + measurement script; classes A/B/D and VM runs pending) |
 | 10 | M10 Release Hardening | packaging, migrations, crash/config recovery, security/privacy review, guides, checklist | planned |
 
 ## Acceptance gates per milestone

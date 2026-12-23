@@ -7,7 +7,7 @@ pub mod mock;
 pub mod sysinfo_source;
 
 pub use mock::MockSource;
-pub use sysinfo_source::SysinfoSource;
+pub use sysinfo_source::{MAX_TRACKED_PROCESSES, SysinfoSource};
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

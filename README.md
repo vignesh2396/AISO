@@ -8,10 +8,10 @@ It is **LLM-independent**: the core never calls OpenAI, Anthropic, Gemini, a
 local language model, or the internet. An LLM adapter may exist later as an
 optional plugin.
 
-> **Status: slice 8 (local assistant).** The offline assistant answers
-> system-health, hardware, optimization-history, activity and workload-profile
-> questions from recorded data, and refuses to act. No LLM is involved and no
-> command modifies the operating system.
+> **Status: slice 9 (hardware compatibility).** The engine is implemented and
+> tested across the documented hardware classes in simulation, with preliminary
+> overhead measured on the development machine. Classes A/B/D and VM runs are
+> pending real hardware. No command modifies the operating system.
 
 ## Safety stance
 
