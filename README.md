@@ -8,11 +8,11 @@ It is **LLM-independent**: the core never calls OpenAI, Anthropic, Gemini, a
 local language model, or the internet. An LLM adapter may exist later as an
 optional plugin.
 
-> **Status: slice 5 (contextual bandit learning).** The deterministic safety
-> controller, the gated executor, the Second Brain and the offline bandit
-> engine (LinUCB, reward model, simulator, baseline comparison, policy
-> versioning) are implemented and tested. Default mode is OBSERVE_ONLY;
-> autonomous execution is disabled. No command modifies the operating system.
+> **Status: slice 6 (adaptive automation).** The safety-controlled optimizer,
+> Second Brain, workload intelligence, offline bandit engine, and context-aware
+> automation with regression rollback are implemented and tested. Default mode
+> is OBSERVE_ONLY; autonomous execution is disabled. No command modifies the
+> operating system.
 
 ## Safety stance
 
@@ -66,6 +66,7 @@ cargo run -p aiso -- optimize --list
 cargo run -p aiso -- optimize --action self.sampling_interval --param seconds=10 --dry-run
 cargo run -p aiso -- optimize --action self.sampling_interval --param seconds=10 --mode assisted --approve
 cargo run -p aiso -- experiment --seeds 5 --steps 400 --eval-steps 200
+cargo run -p aiso -- automate --rounds 6 --seed 1
 cargo run -p aiso -- export --out memory.json
 cargo run -p aiso -- delete-data --yes
 cargo run -p aiso -- purge --before-ms 0

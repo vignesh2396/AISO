@@ -1,12 +1,16 @@
 //! AISO command-line entry point.
 //!
-//! Slice 0 exposes the walking skeleton only: capture a sample, inspect
-//! history, or apply retention. No command modifies the operating system.
+//! Every command is observe-only or self-scoped: nothing here modifies the
+//! operating system. Optimization actions run through the safety controller.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use aiso::pipeline::{purge_before, render_report, run_once_with_power};
+use aiso_automation::{
+    AutomationConfig, AutomationEngine, HardwareClass, Observation, SimulatedTarget,
+    UserPreferences, persist_decision,
+};
 use aiso_core::Config;
 use aiso_memory::Store;
 use aiso_optimizer::{AuditEntry, Optimizer, SqliteAudit, default_registry};
@@ -14,10 +18,12 @@ use aiso_policy::{ExperimentConfig, NO_ACTION, run_experiment};
 use aiso_safety::OperatingMode;
 use aiso_telemetry::{SysinfoSource, now_unix_ms};
 use aiso_windows_adapter::power_status;
-use aiso_workload::{WorkloadClassifier, WorkloadFeatures, WorkloadModel, rule_based};
+use aiso_workload::{
+    WorkloadCategory, WorkloadClassifier, WorkloadFeatures, WorkloadModel, rule_based,
+};
 
 const USAGE: &str = "\
-AISO - Adaptive AI System Optimizer (slice 4)
+AISO - Adaptive AI System Optimizer (slice 6)
 
 USAGE:
     aiso [OPTIONS] <COMMAND>
@@ -28,6 +34,7 @@ COMMANDS:
     classify            Sample once and show the workload classification
     optimize            Propose/execute a registered optimization action
     experiment          Compare the learned bandit policy with baselines (simulated)
+    automate            Run the adaptive automation loop in simulation
     report              Show recent telemetry samples
     info                Show hardware inventory and power status
     export              Export memory, telemetry and activity as JSON
@@ -53,6 +60,8 @@ OPTIONS:
     --steps <N>         Training steps per seed for `experiment` [default: 400]
     --eval-steps <N>    Evaluation steps per seed for `experiment` [default: 200]
     --seeds <N>         Independent simulated environments [default: 5]
+    --rounds <N>        Automation rounds for `automate` [default: 6]
+    --seed <N>          PRNG seed for `automate` [default: 1]
 ";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,6 +71,7 @@ enum Command {
     Classify,
     Optimize,
     Experiment,
+    Automate,
     Report,
     Info,
     Export,
@@ -90,6 +100,8 @@ struct Cli {
     train_steps: u32,
     eval_steps: u32,
     seeds: u64,
+    rounds: u32,
+    seed: u64,
 }
 
 fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
@@ -111,6 +123,8 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
     let mut train_steps = 400;
     let mut eval_steps = 200;
     let mut seeds = 5;
+    let mut rounds = 6;
+    let mut seed = 1;
 
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
@@ -181,11 +195,26 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
                     .parse()
                     .map_err(|_| "--seeds must be a positive integer")?;
             }
+            "--rounds" => {
+                rounds = iter
+                    .next()
+                    .ok_or("--rounds needs a value")?
+                    .parse()
+                    .map_err(|_| "--rounds must be a positive integer")?;
+            }
+            "--seed" => {
+                seed = iter
+                    .next()
+                    .ok_or("--seed needs a value")?
+                    .parse()
+                    .map_err(|_| "--seed must be a positive integer")?;
+            }
             "sample" => command = Some(Command::Sample),
             "watch" => command = Some(Command::Watch),
             "classify" => command = Some(Command::Classify),
             "optimize" => command = Some(Command::Optimize),
             "experiment" => command = Some(Command::Experiment),
+            "automate" => command = Some(Command::Automate),
             "report" => command = Some(Command::Report),
             "info" => command = Some(Command::Info),
             "export" => command = Some(Command::Export),
@@ -215,6 +244,8 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
         train_steps,
         eval_steps,
         seeds,
+        rounds,
+        seed,
     })
 }
 
@@ -326,6 +357,7 @@ fn run(cli: &Cli) -> Result<(), String> {
         }
         Command::Optimize => run_optimize(cli, &store)?,
         Command::Experiment => run_experiment_command(cli)?,
+        Command::Automate => run_automation_command(cli, &store)?,
         Command::Report => {
             let samples = store
                 .recent_samples(cli.limit)
@@ -366,6 +398,65 @@ fn run(cli: &Cli) -> Result<(), String> {
         }
         Command::Help => unreachable!("help handled before opening the database"),
     }
+    Ok(())
+}
+
+fn run_automation_command(cli: &Cli, store: &Store) -> Result<(), String> {
+    if cli.rounds == 0 {
+        return Err("--rounds must be at least 1".to_string());
+    }
+
+    let profile = aiso_hardware::detect().map_err(|err| err.to_string())?;
+    let power = power_status();
+    let base = Observation {
+        hardware: HardwareClass::from_specs(profile.total_memory_bytes, profile.logical_cores),
+        workload: WorkloadCategory::Mixed,
+        battery_percent: power.and_then(|status| status.battery_percent),
+        on_battery: power
+            .and_then(|status| status.on_ac)
+            .map(|on_ac| !on_ac)
+            .unwrap_or(false),
+        thermal_celsius: None,
+    };
+
+    let workloads = [
+        WorkloadCategory::Gaming,
+        WorkloadCategory::Idle,
+        WorkloadCategory::Development,
+        WorkloadCategory::Browsing,
+        WorkloadCategory::Mixed,
+        WorkloadCategory::Background,
+    ];
+
+    let mut target = SimulatedTarget::new(base, [0.1, 0.25, 0.2], 0.02, cli.seed);
+    let mut engine = AutomationEngine::new(AutomationConfig::default(), UserPreferences::default());
+
+    println!(
+        "automation simulation: hardware={} seed={} rounds={}",
+        base.hardware.as_str(),
+        cli.seed,
+        cli.rounds
+    );
+    for round in 0..cli.rounds {
+        target.set_observation(Observation {
+            workload: workloads[round as usize % workloads.len()],
+            ..base
+        });
+        let decision = engine
+            .step(&mut target, i64::from(round) * 61_000)
+            .map_err(|err| err.to_string())?;
+        persist_decision(store, &decision).map_err(|err| err.to_string())?;
+        println!(
+            "t={:>7}ms {:<16?} {} -> {} | reward {:?} | {}",
+            decision.at_ms,
+            decision.action,
+            decision.previous_profile.as_str(),
+            decision.profile.as_str(),
+            decision.reward_after.or(decision.reward_before),
+            decision.reasons.join("; ")
+        );
+    }
+    println!("decision history stored in the Second Brain (SIMULATED target)");
     Ok(())
 }
 
@@ -702,6 +793,14 @@ mod tests {
         .expect("parse");
         assert_eq!(cli.command, Command::Experiment);
         assert_eq!((cli.train_steps, cli.eval_steps, cli.seeds), (100, 50, 2));
+    }
+
+    #[test]
+    fn parses_automation_options() {
+        let cli = parse(&["automate", "--rounds", "3", "--seed", "7"]).expect("parse");
+        assert_eq!(cli.command, Command::Automate);
+        assert_eq!(cli.rounds, 3);
+        assert_eq!(cli.seed, 7);
     }
 
     #[test]

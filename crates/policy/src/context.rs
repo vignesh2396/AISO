@@ -13,7 +13,8 @@
 use aiso_workload::{WorkloadCategory, WorkloadFeatures};
 
 /// Optimizer profile the machine is currently running.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum OptimizationProfile {
     /// Few, low-risk changes.
     Conservative,

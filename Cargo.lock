@@ -15,6 +15,7 @@ dependencies = [
 name = "aiso"
 version = "0.1.0"
 dependencies = [
+ "aiso-automation",
  "aiso-core",
  "aiso-hardware",
  "aiso-memory",
@@ -29,6 +30,19 @@ dependencies = [
  "thiserror",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "aiso-automation"
+version = "0.1.0"
+dependencies = [
+ "aiso-memory",
+ "aiso-policy",
+ "aiso-workload",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tracing",
 ]
 
 [[package]]

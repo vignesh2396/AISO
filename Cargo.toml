@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/aiso",
+    "crates/automation",
     "crates/core",
     "crates/hardware",
     "crates/memory",
@@ -24,6 +25,7 @@ rust-version = "1.95"
 
 [workspace.dependencies]
 # Internal crates
+aiso-automation = { path = "crates/automation" }
 aiso-core = { path = "crates/core" }
 aiso-hardware = { path = "crates/hardware" }
 aiso-memory = { path = "crates/memory" }
