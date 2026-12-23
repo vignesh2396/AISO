@@ -19,6 +19,7 @@ dependencies = [
  "aiso-hardware",
  "aiso-memory",
  "aiso-optimizer",
+ "aiso-policy",
  "aiso-safety",
  "aiso-telemetry",
  "aiso-windows-adapter",
@@ -70,6 +71,19 @@ version = "0.1.0"
 dependencies = [
  "aiso-memory",
  "aiso-safety",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
+name = "aiso-policy"
+version = "0.1.0"
+dependencies = [
+ "aiso-memory",
+ "aiso-telemetry",
+ "aiso-workload",
  "serde",
  "serde_json",
  "thiserror",

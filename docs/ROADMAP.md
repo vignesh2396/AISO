@@ -13,7 +13,7 @@ never pushes).
 | 2 | M2 Second Brain | six memory domains, retention, export/delete, migrations, integrity tests | **done** |
 | 3 | M3 Workload Intelligence | features, rule baseline, ML classifier, confidence, unknown handling, user correction, measured accuracy | **done** (synthetic-data evaluation only; real-world validation pending) |
 | 4 | M4 Safe Optimization Engine | action registry, safety controller, dry-run, audit, rollback, cooldowns, `OBSERVE_ONLY` | **done** (power-plan execution simulated; real-system validation pending authorization) |
-| 5 | M5 Contextual Bandits | context/reward/replay, policy versioning, baselines, regression detection | planned |
+| 5 | M5 Contextual Bandits | context/reward/replay, policy versioning, baselines, regression detection | **done** (simulated evaluation only) |
 | 6 | M6 Adaptive Automation | hardware/workload/battery/thermal profiles, scheduling, auto-rollback, explainable history (simulation first) | planned |
 | 7 | M7 Autonomous Discovery | template-bounded candidates, strategy registries, evidence-gated promotion, audit history | planned |
 | 8 | M8 Local Assistant | offline command parser, intents, evidence-backed explanations | planned |

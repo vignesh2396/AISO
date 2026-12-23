@@ -11,6 +11,7 @@ aiso-core.workspace = true
 aiso-hardware.workspace = true
 aiso-memory.workspace = true
 aiso-optimizer.workspace = true
+aiso-policy.workspace = true
 aiso-safety.workspace = true
 aiso-telemetry.workspace = true
 aiso-windows-adapter.workspace = true

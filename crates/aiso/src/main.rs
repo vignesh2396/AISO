@@ -10,6 +10,7 @@ use aiso::pipeline::{purge_before, render_report, run_once_with_power};
 use aiso_core::Config;
 use aiso_memory::Store;
 use aiso_optimizer::{AuditEntry, Optimizer, SqliteAudit, default_registry};
+use aiso_policy::{ExperimentConfig, NO_ACTION, run_experiment};
 use aiso_safety::OperatingMode;
 use aiso_telemetry::{SysinfoSource, now_unix_ms};
 use aiso_windows_adapter::power_status;
@@ -26,6 +27,7 @@ COMMANDS:
     watch               Capture samples in the foreground until stopped
     classify            Sample once and show the workload classification
     optimize            Propose/execute a registered optimization action
+    experiment          Compare the learned bandit policy with baselines (simulated)
     report              Show recent telemetry samples
     info                Show hardware inventory and power status
     export              Export memory, telemetry and activity as JSON
@@ -48,6 +50,9 @@ OPTIONS:
     --approve           User approval required by assisted mode
     --dry-run           Validate and report without applying anything
     --rollback-after    Undo the action right after executing it
+    --steps <N>         Training steps per seed for `experiment` [default: 400]
+    --eval-steps <N>    Evaluation steps per seed for `experiment` [default: 200]
+    --seeds <N>         Independent simulated environments [default: 5]
 ";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +61,7 @@ enum Command {
     Watch,
     Classify,
     Optimize,
+    Experiment,
     Report,
     Info,
     Export,
@@ -81,6 +87,9 @@ struct Cli {
     dry_run: bool,
     rollback_after: bool,
     list: bool,
+    train_steps: u32,
+    eval_steps: u32,
+    seeds: u64,
 }
 
 fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
@@ -99,6 +108,9 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
     let mut dry_run = false;
     let mut rollback_after = false;
     let mut list = false;
+    let mut train_steps = 400;
+    let mut eval_steps = 200;
+    let mut seeds = 5;
 
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
@@ -148,10 +160,32 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
             "--dry-run" => dry_run = true,
             "--rollback-after" => rollback_after = true,
             "--list" => list = true,
+            "--steps" => {
+                train_steps = iter
+                    .next()
+                    .ok_or("--steps needs a value")?
+                    .parse()
+                    .map_err(|_| "--steps must be a positive integer")?;
+            }
+            "--eval-steps" => {
+                eval_steps = iter
+                    .next()
+                    .ok_or("--eval-steps needs a value")?
+                    .parse()
+                    .map_err(|_| "--eval-steps must be a positive integer")?;
+            }
+            "--seeds" => {
+                seeds = iter
+                    .next()
+                    .ok_or("--seeds needs a value")?
+                    .parse()
+                    .map_err(|_| "--seeds must be a positive integer")?;
+            }
             "sample" => command = Some(Command::Sample),
             "watch" => command = Some(Command::Watch),
             "classify" => command = Some(Command::Classify),
             "optimize" => command = Some(Command::Optimize),
+            "experiment" => command = Some(Command::Experiment),
             "report" => command = Some(Command::Report),
             "info" => command = Some(Command::Info),
             "export" => command = Some(Command::Export),
@@ -178,6 +212,9 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
         dry_run,
         rollback_after,
         list,
+        train_steps,
+        eval_steps,
+        seeds,
     })
 }
 
@@ -288,6 +325,7 @@ fn run(cli: &Cli) -> Result<(), String> {
             );
         }
         Command::Optimize => run_optimize(cli, &store)?,
+        Command::Experiment => run_experiment_command(cli)?,
         Command::Report => {
             let samples = store
                 .recent_samples(cli.limit)
@@ -328,6 +366,56 @@ fn run(cli: &Cli) -> Result<(), String> {
         }
         Command::Help => unreachable!("help handled before opening the database"),
     }
+    Ok(())
+}
+
+fn approved_actions() -> Vec<String> {
+    let mut actions = vec![NO_ACTION.to_string()];
+    actions.extend(
+        default_registry()
+            .descriptors()
+            .into_iter()
+            .filter(|descriptor| {
+                descriptor
+                    .capabilities
+                    .iter()
+                    .all(|capability| capability.is_allowed())
+            })
+            .map(|descriptor| descriptor.id.clone()),
+    );
+    actions
+}
+
+fn run_experiment_command(cli: &Cli) -> Result<(), String> {
+    if cli.train_steps == 0 || cli.eval_steps == 0 || cli.seeds == 0 {
+        return Err("--steps, --eval-steps and --seeds must be at least 1".to_string());
+    }
+    let actions = approved_actions();
+    let config = ExperimentConfig {
+        seeds: cli.seeds,
+        train_steps: cli.train_steps,
+        eval_steps: cli.eval_steps,
+        noise: 0.1,
+        tolerance: 0.02,
+    };
+    let report = run_experiment(&actions, &config).map_err(|err| err.to_string())?;
+
+    println!("experiment: SIMULATED environment, not real hardware measurements");
+    println!("actions:    {}", actions.join(", "));
+    println!(
+        "config:     {} seeds x {} train / {} eval steps",
+        config.seeds, config.train_steps, config.eval_steps
+    );
+    println!();
+    println!("{:<16} {:>12} {:>10}", "policy", "mean reward", "std dev");
+    for result in &report.results {
+        println!(
+            "{:<16} {:>12.4} {:>10.4}",
+            result.policy, result.evaluation.mean_reward, result.evaluation.std_dev
+        );
+    }
+    println!();
+    println!("verdict:    {}", report.verdict.summary());
     Ok(())
 }
 
@@ -598,6 +686,29 @@ mod tests {
             json,
             serde_json::json!({ "seconds": 10, "enabled": true, "plan": "balanced" })
         );
+    }
+
+    #[test]
+    fn parses_experiment_options() {
+        let cli = parse(&[
+            "experiment",
+            "--steps",
+            "100",
+            "--eval-steps",
+            "50",
+            "--seeds",
+            "2",
+        ])
+        .expect("parse");
+        assert_eq!(cli.command, Command::Experiment);
+        assert_eq!((cli.train_steps, cli.eval_steps, cli.seeds), (100, 50, 2));
+    }
+
+    #[test]
+    fn approved_actions_start_with_no_action() {
+        let actions = approved_actions();
+        assert_eq!(actions.first().map(String::as_str), Some(NO_ACTION));
+        assert!(actions.len() > 1, "registry actions must be included");
     }
 
     #[test]
