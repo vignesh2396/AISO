@@ -69,7 +69,7 @@ export default function App() {
       <header className="header">
         <div>
           <h1>AISO</h1>
-          <p className="subtitle">Adaptive AI System Optimizer · observe-only</p>
+          <p className="subtitle">Adaptive Intelligence System Optimizer · observe-only</p>
         </div>
         <div className="header-actions">
           {error && (

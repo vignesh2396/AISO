@@ -1,4 +1,4 @@
-# AISO — Adaptive AI System Optimizer
+# AISO — Adaptive Intelligence System Optimizer
 
 A lightweight, offline, self-learning system optimizer for Windows.
 

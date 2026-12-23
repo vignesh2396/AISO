@@ -30,7 +30,7 @@ use aiso_workload::{
 };
 
 const USAGE: &str = "\
-AISO - Adaptive AI System Optimizer (slice 6)
+AISO - Adaptive Intelligence System Optimizer (development preview)
 
 USAGE:
     aiso [OPTIONS] <COMMAND>
