@@ -8,6 +8,9 @@ members = [
     "crates/telemetry",
     "crates/windows-adapter",
 ]
+# The Tauri app has its own dependency graph and build; keep it out of the
+# workspace so `cargo test --workspace` stays fast.
+exclude = ["apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"

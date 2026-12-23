@@ -1,0 +1,92 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export interface ProcessInfo {
+  pid: number;
+  name: string;
+  cpu_usage_pct: number | null;
+  memory_bytes: number;
+}
+
+export type PowerSource = "ac" | "battery" | "unknown";
+
+export interface Snapshot {
+  captured_at_ms: number;
+  cpu_usage_pct: number | null;
+  memory_used_bytes: number | null;
+  memory_total_bytes: number | null;
+  disk_read_bytes_per_sec: number | null;
+  disk_write_bytes_per_sec: number | null;
+  battery_percent: number | null;
+  power_source: PowerSource | null;
+  thermal_celsius: number | null;
+  top_processes: ProcessInfo[];
+}
+
+export interface StoredSample {
+  id: number;
+  snapshot: Snapshot;
+}
+
+export interface DiskInventory {
+  name: string;
+  mount_point: string;
+  total_bytes: number;
+  available_bytes: number;
+  is_removable: boolean;
+}
+
+export interface HardwareProfile {
+  cpu_brand: string;
+  physical_cores: number | null;
+  logical_cores: number;
+  total_memory_bytes: number;
+  os_name: string | null;
+  os_version: string | null;
+  architecture: string;
+  disks: DiskInventory[];
+}
+
+export interface PowerStatus {
+  has_battery: boolean;
+  on_ac: boolean | null;
+  battery_percent: number | null;
+  charging: boolean | null;
+}
+
+export const sampleNow = () => invoke<StoredSample>("sample_now");
+
+export const recentSamples = (limit = 60) =>
+  invoke<StoredSample[]>("recent_samples", { limit });
+
+export const getHardwareProfile = () => invoke<HardwareProfile>("hardware_profile");
+
+export const getPowerStatus = () => invoke<PowerStatus | null>("power_status");
+
+export function formatBytes(bytes: number | null): string {
+  if (bytes === null) return "n/a";
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toFixed(1)} ${units[unit]}`;
+}
+
+export function formatPercent(value: number | null): string {
+  return value === null ? "n/a" : `${value.toFixed(0)}%`;
+}
+
+export function formatRate(bytesPerSecond: number | null): string {
+  return bytesPerSecond === null ? "n/a" : `${formatBytes(bytesPerSecond)}/s`;
+}
+
+export function memoryPercent(snapshot: Snapshot): number | null {
+  if (snapshot.memory_used_bytes === null || !snapshot.memory_total_bytes) return null;
+  return (snapshot.memory_used_bytes / snapshot.memory_total_bytes) * 100;
+}
+
+export function formatTime(ms: number): string {
+  return new Date(ms).toLocaleTimeString();
+}

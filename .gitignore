@@ -26,6 +26,9 @@ data/
 # Generated GAN loop artifacts
 gan-harness/feedback/
 
+# Tauri generated artifacts
+apps/desktop/src-tauri/gen/
+
 # OS / editor noise
 .DS_Store
 Thumbs.db

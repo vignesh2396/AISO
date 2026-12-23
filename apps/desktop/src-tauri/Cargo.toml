@@ -1,0 +1,25 @@
+[package]
+name = "aiso-desktop"
+version = "0.1.0"
+description = "AISO desktop dashboard"
+edition = "2021"
+rust-version = "1.77.2"
+
+[lib]
+name = "aiso_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+aiso = { path = "../../../crates/aiso" }
+aiso-core = { path = "../../../crates/core" }
+aiso-hardware = { path = "../../../crates/hardware" }
+aiso-memory = { path = "../../../crates/memory" }
+aiso-telemetry = { path = "../../../crates/telemetry" }
+aiso-windows-adapter = { path = "../../../crates/windows-adapter" }
