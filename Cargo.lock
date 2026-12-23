@@ -17,6 +17,7 @@ version = "0.1.0"
 dependencies = [
  "aiso-automation",
  "aiso-core",
+ "aiso-discovery",
  "aiso-hardware",
  "aiso-memory",
  "aiso-optimizer",
@@ -53,6 +54,17 @@ dependencies = [
  "serde",
  "thiserror",
  "toml",
+]
+
+[[package]]
+name = "aiso-discovery"
+version = "0.1.0"
+dependencies = [
+ "aiso-memory",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tracing",
 ]
 
 [[package]]

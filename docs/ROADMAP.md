@@ -15,7 +15,7 @@ never pushes).
 | 4 | M4 Safe Optimization Engine | action registry, safety controller, dry-run, audit, rollback, cooldowns, `OBSERVE_ONLY` | **done** (power-plan execution simulated; real-system validation pending authorization) |
 | 5 | M5 Contextual Bandits | context/reward/replay, policy versioning, baselines, regression detection | **done** (simulated evaluation only) |
 | 6 | M6 Adaptive Automation | hardware/workload/battery/thermal profiles, scheduling, auto-rollback, explainable history (simulation first) | **done** (simulated target only) |
-| 7 | M7 Autonomous Discovery | template-bounded candidates, strategy registries, evidence-gated promotion, audit history | planned |
+| 7 | M7 Autonomous Discovery | template-bounded candidates, strategy registries, evidence-gated promotion, audit history | **done** (offline/simulated evaluation) |
 | 8 | M8 Local Assistant | offline command parser, intents, evidence-backed explanations | planned |
 | 9 | M9 Hardware Compatibility | capability classes A–D, VM tests, honest benchmark report | planned |
 | 10 | M10 Release Hardening | packaging, migrations, crash/config recovery, security/privacy review, guides, checklist | planned |

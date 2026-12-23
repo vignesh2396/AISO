@@ -12,9 +12,15 @@ use aiso_automation::{
     UserPreferences, persist_decision,
 };
 use aiso_core::Config;
+use aiso_discovery::{
+    Evidence, PromotionCriteria, StrategyState, StrategyTemplate, ValidationOutcome,
+    generate_candidates, load_latest_registry, save_registry,
+};
 use aiso_memory::Store;
 use aiso_optimizer::{AuditEntry, Optimizer, SqliteAudit, default_registry};
-use aiso_policy::{ExperimentConfig, NO_ACTION, run_experiment};
+use aiso_policy::{
+    ExperimentConfig, NO_ACTION, NoActionPolicy, StaticPolicy, evaluate_policy, run_experiment,
+};
 use aiso_safety::OperatingMode;
 use aiso_telemetry::{SysinfoSource, now_unix_ms};
 use aiso_windows_adapter::power_status;
@@ -35,6 +41,7 @@ COMMANDS:
     optimize            Propose/execute a registered optimization action
     experiment          Compare the learned bandit policy with baselines (simulated)
     automate            Run the adaptive automation loop in simulation
+    discover            Generate, evaluate and register candidate strategies (simulated)
     report              Show recent telemetry samples
     info                Show hardware inventory and power status
     export              Export memory, telemetry and activity as JSON
@@ -62,6 +69,7 @@ OPTIONS:
     --seeds <N>         Independent simulated environments [default: 5]
     --rounds <N>        Automation rounds for `automate` [default: 6]
     --seed <N>          PRNG seed for `automate` [default: 1]
+    --candidates <N>    Max candidates evaluated by `discover` [default: 6]
 ";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +80,7 @@ enum Command {
     Optimize,
     Experiment,
     Automate,
+    Discover,
     Report,
     Info,
     Export,
@@ -102,6 +111,7 @@ struct Cli {
     seeds: u64,
     rounds: u32,
     seed: u64,
+    candidates: u32,
 }
 
 fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
@@ -125,6 +135,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
     let mut seeds = 5;
     let mut rounds = 6;
     let mut seed = 1;
+    let mut candidates = 6;
 
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
@@ -209,12 +220,20 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
                     .parse()
                     .map_err(|_| "--seed must be a positive integer")?;
             }
+            "--candidates" => {
+                candidates = iter
+                    .next()
+                    .ok_or("--candidates needs a value")?
+                    .parse()
+                    .map_err(|_| "--candidates must be a positive integer")?;
+            }
             "sample" => command = Some(Command::Sample),
             "watch" => command = Some(Command::Watch),
             "classify" => command = Some(Command::Classify),
             "optimize" => command = Some(Command::Optimize),
             "experiment" => command = Some(Command::Experiment),
             "automate" => command = Some(Command::Automate),
+            "discover" => command = Some(Command::Discover),
             "report" => command = Some(Command::Report),
             "info" => command = Some(Command::Info),
             "export" => command = Some(Command::Export),
@@ -246,6 +265,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
         seeds,
         rounds,
         seed,
+        candidates,
     })
 }
 
@@ -358,6 +378,7 @@ fn run(cli: &Cli) -> Result<(), String> {
         Command::Optimize => run_optimize(cli, &store)?,
         Command::Experiment => run_experiment_command(cli)?,
         Command::Automate => run_automation_command(cli, &store)?,
+        Command::Discover => run_discover_command(cli, &store)?,
         Command::Report => {
             let samples = store
                 .recent_samples(cli.limit)
@@ -398,6 +419,170 @@ fn run(cli: &Cli) -> Result<(), String> {
         }
         Command::Help => unreachable!("help handled before opening the database"),
     }
+    Ok(())
+}
+
+fn default_templates() -> Vec<StrategyTemplate> {
+    vec![
+        StrategyTemplate::new(
+            "sampling-interval",
+            "self.sampling_interval",
+            "seconds",
+            vec![
+                serde_json::json!(5),
+                serde_json::json!(10),
+                serde_json::json!(30),
+                serde_json::json!(60),
+            ],
+        ),
+        StrategyTemplate::new(
+            "defer-analysis",
+            "self.defer_analysis",
+            "minutes",
+            vec![
+                serde_json::json!(5),
+                serde_json::json!(15),
+                serde_json::json!(30),
+            ],
+        ),
+        StrategyTemplate::new(
+            "power-plan",
+            "power.plan.switch",
+            "plan",
+            vec![
+                serde_json::json!("balanced"),
+                serde_json::json!("high performance"),
+                serde_json::json!("power saver"),
+            ],
+        ),
+    ]
+}
+
+fn run_discover_command(cli: &Cli, store: &Store) -> Result<(), String> {
+    if cli.candidates == 0 {
+        return Err("--candidates must be at least 1".to_string());
+    }
+
+    let mut registry = load_latest_registry(store)
+        .map_err(|err| err.to_string())?
+        .unwrap_or_default();
+    let templates = default_templates();
+    let approved = approved_actions();
+    let candidates =
+        generate_candidates(&templates, &approved, 2).map_err(|err| err.to_string())?;
+
+    let config = ExperimentConfig {
+        seeds: 3,
+        train_steps: 100,
+        eval_steps: 100,
+        noise: 0.1,
+        tolerance: 0.02,
+    };
+    let baseline = evaluate_policy(|| NoActionPolicy, &approved, &config);
+    let criteria = PromotionCriteria::default();
+
+    println!(
+        "discovery: {} template(s) -> {} candidate(s); evaluating up to {} (SIMULATED)",
+        templates.len(),
+        candidates.len(),
+        cli.candidates
+    );
+    println!(
+        "baseline no_action mean reward: {:.4}",
+        baseline.mean_reward
+    );
+
+    for candidate in candidates.iter().take(cli.candidates as usize) {
+        if let Some(record) = registry.record(&candidate.id) {
+            println!(
+                "  {:<28} already registered ({})",
+                candidate.id,
+                record.state.as_str()
+            );
+            continue;
+        }
+
+        registry
+            .register(candidate.clone(), now_unix_ms())
+            .map_err(|err| err.to_string())?;
+        let evaluation = evaluate_policy(
+            || StaticPolicy::new(candidate.action_id.clone()),
+            &approved,
+            &config,
+        );
+        registry
+            .record_evidence(
+                &candidate.id,
+                Evidence {
+                    experiment_id: format!("sim-static-{}", candidate.id),
+                    mean_reward: evaluation.mean_reward,
+                    std_dev: evaluation.std_dev,
+                    seeds: evaluation.seeds,
+                    steps: evaluation.steps,
+                    recorded_at_ms: now_unix_ms(),
+                },
+                now_unix_ms(),
+            )
+            .map_err(|err| err.to_string())?;
+        let outcome = registry
+            .validate(
+                &candidate.id,
+                &criteria,
+                baseline.mean_reward,
+                now_unix_ms(),
+            )
+            .map_err(|err| err.to_string())?;
+        let verdict = match outcome {
+            ValidationOutcome::Validated => "validated".to_string(),
+            ValidationOutcome::NotValidated(reasons) => reasons.join("; "),
+        };
+        println!(
+            "  {:<28} {:>9.4}  {}",
+            candidate.id, evaluation.mean_reward, verdict
+        );
+    }
+
+    println!();
+    println!("ranking (best evidence first):");
+    for record in registry.ranked() {
+        let score = record
+            .best_evidence()
+            .map(|evidence| format!("{:.4}", evidence.mean_reward))
+            .unwrap_or_else(|| "n/a".to_string());
+        println!(
+            "  {:<28} {:<11} {}",
+            record.candidate.id,
+            record.state.as_str(),
+            score
+        );
+    }
+    match registry.active() {
+        Some(record) => println!("active:  {}", record.candidate.id),
+        None => println!("active:  none"),
+    }
+
+    if cli.approve {
+        let best_validated = registry
+            .ranked()
+            .into_iter()
+            .find(|record| record.state == StrategyState::Validated)
+            .map(|record| record.candidate.id.clone());
+        match best_validated {
+            Some(id) => {
+                registry
+                    .promote(&id, true, now_unix_ms())
+                    .map_err(|err| err.to_string())?;
+                println!("promoted: {id} (user approved)");
+            }
+            None => println!("nothing promoted: no validated candidate"),
+        }
+    }
+
+    save_registry(store, &registry).map_err(|err| err.to_string())?;
+    println!(
+        "registry saved to the Second Brain ({} transition(s) of history)",
+        registry.history().len()
+    );
     Ok(())
 }
 
@@ -801,6 +986,14 @@ mod tests {
         assert_eq!(cli.command, Command::Automate);
         assert_eq!(cli.rounds, 3);
         assert_eq!(cli.seed, 7);
+    }
+
+    #[test]
+    fn parses_discovery_options() {
+        let cli = parse(&["discover", "--candidates", "3", "--approve"]).expect("parse");
+        assert_eq!(cli.command, Command::Discover);
+        assert_eq!(cli.candidates, 3);
+        assert!(cli.approve);
     }
 
     #[test]
