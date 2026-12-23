@@ -5,6 +5,8 @@ members = [
     "crates/core",
     "crates/hardware",
     "crates/memory",
+    "crates/optimizer",
+    "crates/safety",
     "crates/telemetry",
     "crates/windows-adapter",
     "crates/workload",
@@ -24,6 +26,8 @@ rust-version = "1.95"
 aiso-core = { path = "crates/core" }
 aiso-hardware = { path = "crates/hardware" }
 aiso-memory = { path = "crates/memory" }
+aiso-optimizer = { path = "crates/optimizer" }
+aiso-safety = { path = "crates/safety" }
 aiso-telemetry = { path = "crates/telemetry" }
 aiso-windows-adapter = { path = "crates/windows-adapter" }
 aiso-workload = { path = "crates/workload" }

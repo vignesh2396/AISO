@@ -8,11 +8,11 @@ It is **LLM-independent**: the core never calls OpenAI, Anthropic, Gemini, a
 local language model, or the internet. An LLM adapter may exist later as an
 optional plugin.
 
-> **Status: slice 3 (workload intelligence).** Six memory domains, the system
-> observer, and a Rust workload classifier backed by an offline-trained linear
-> model are implemented and tested. The model is trained on **synthetic** data:
-> its accuracy validates the pipeline, not real-world quality. No command
-> modifies the operating system.
+> **Status: slice 4 (safe optimization engine).** The deterministic safety
+> controller, the versioned action registry and the gated executor (dry-run,
+> approval, cooldown, conflict detection, verification, rollback, audit) are
+> implemented and tested. Default mode is OBSERVE_ONLY; autonomous execution
+> is disabled. No command modifies the operating system.
 
 ## Safety stance
 
@@ -62,6 +62,9 @@ cargo run -p aiso -- info            # hardware inventory + power status
 cargo run -p aiso -- sample          # capture one sample into %LOCALAPPDATA%\AISO\aiso.db
 cargo run -p aiso -- watch --interval 5 --duration 60
 cargo run -p aiso -- report          # show recent samples
+cargo run -p aiso -- optimize --list
+cargo run -p aiso -- optimize --action self.sampling_interval --param seconds=10 --dry-run
+cargo run -p aiso -- optimize --action self.sampling_interval --param seconds=10 --mode assisted --approve
 cargo run -p aiso -- export --out memory.json
 cargo run -p aiso -- delete-data --yes
 cargo run -p aiso -- purge --before-ms 0

@@ -18,6 +18,8 @@ dependencies = [
  "aiso-core",
  "aiso-hardware",
  "aiso-memory",
+ "aiso-optimizer",
+ "aiso-safety",
  "aiso-telemetry",
  "aiso-windows-adapter",
  "aiso-workload",
@@ -60,6 +62,25 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tracing",
+]
+
+[[package]]
+name = "aiso-optimizer"
+version = "0.1.0"
+dependencies = [
+ "aiso-memory",
+ "aiso-safety",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
+name = "aiso-safety"
+version = "0.1.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]

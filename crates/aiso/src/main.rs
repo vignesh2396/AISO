@@ -9,12 +9,14 @@ use std::process::ExitCode;
 use aiso::pipeline::{purge_before, render_report, run_once_with_power};
 use aiso_core::Config;
 use aiso_memory::Store;
+use aiso_optimizer::{AuditEntry, Optimizer, SqliteAudit, default_registry};
+use aiso_safety::OperatingMode;
 use aiso_telemetry::{SysinfoSource, now_unix_ms};
 use aiso_windows_adapter::power_status;
 use aiso_workload::{WorkloadClassifier, WorkloadFeatures, WorkloadModel, rule_based};
 
 const USAGE: &str = "\
-AISO - Adaptive AI System Optimizer (slice 3)
+AISO - Adaptive AI System Optimizer (slice 4)
 
 USAGE:
     aiso [OPTIONS] <COMMAND>
@@ -23,6 +25,7 @@ COMMANDS:
     sample              Capture one telemetry sample and store it
     watch               Capture samples in the foreground until stopped
     classify            Sample once and show the workload classification
+    optimize            Propose/execute a registered optimization action
     report              Show recent telemetry samples
     info                Show hardware inventory and power status
     export              Export memory, telemetry and activity as JSON
@@ -32,12 +35,19 @@ COMMANDS:
 
 OPTIONS:
     --db <PATH>         SQLite database path [default: %LOCALAPPDATA%\\AISO\\aiso.db]
-    --limit <N>         Max rows for `report` [default: 20]
+    --limit <N>         Max rows for `report` / `export` [default: 20]
     --interval <SECS>   Sampling interval for `watch` [default: 5]
     --duration <SECS>   Stop `watch` after N seconds [default: 0 = until Ctrl+C]
     --before-ms <MS>    Cutoff timestamp for `purge`
     --out <PATH>        Write `export` output to a file instead of stdout
     --yes               Confirm `delete-data`
+    --list              List registered actions for `optimize`
+    --action <ID>       Action id for `optimize`
+    --param <K=V>       Action parameter for `optimize` (repeatable)
+    --mode <MODE>       observe_only | assisted [default: observe_only]
+    --approve           User approval required by assisted mode
+    --dry-run           Validate and report without applying anything
+    --rollback-after    Undo the action right after executing it
 ";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,6 +55,7 @@ enum Command {
     Sample,
     Watch,
     Classify,
+    Optimize,
     Report,
     Info,
     Export,
@@ -63,6 +74,13 @@ struct Cli {
     duration_secs: u64,
     out_path: Option<PathBuf>,
     yes: bool,
+    action: Option<String>,
+    params: Vec<(String, String)>,
+    mode: Option<String>,
+    approve: bool,
+    dry_run: bool,
+    rollback_after: bool,
+    list: bool,
 }
 
 fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
@@ -74,6 +92,13 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
     let mut duration_secs = 0;
     let mut out_path = None;
     let mut yes = false;
+    let mut action = None;
+    let mut params = Vec::new();
+    let mut mode = None;
+    let mut approve = false;
+    let mut dry_run = false;
+    let mut rollback_after = false;
+    let mut list = false;
 
     let mut iter = args.into_iter();
     while let Some(arg) = iter.next() {
@@ -110,9 +135,23 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
             }
             "--out" => out_path = Some(PathBuf::from(iter.next().ok_or("--out needs a value")?)),
             "--yes" => yes = true,
+            "--action" => action = Some(iter.next().ok_or("--action needs a value")?),
+            "--param" => {
+                let raw = iter.next().ok_or("--param needs key=value")?;
+                let (key, value) = raw
+                    .split_once('=')
+                    .ok_or_else(|| format!("--param expects key=value, got {raw}"))?;
+                params.push((key.to_string(), value.to_string()));
+            }
+            "--mode" => mode = Some(iter.next().ok_or("--mode needs a value")?),
+            "--approve" => approve = true,
+            "--dry-run" => dry_run = true,
+            "--rollback-after" => rollback_after = true,
+            "--list" => list = true,
             "sample" => command = Some(Command::Sample),
             "watch" => command = Some(Command::Watch),
             "classify" => command = Some(Command::Classify),
+            "optimize" => command = Some(Command::Optimize),
             "report" => command = Some(Command::Report),
             "info" => command = Some(Command::Info),
             "export" => command = Some(Command::Export),
@@ -132,6 +171,13 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
         duration_secs,
         out_path,
         yes,
+        action,
+        params,
+        mode,
+        approve,
+        dry_run,
+        rollback_after,
+        list,
     })
 }
 
@@ -241,6 +287,7 @@ fn run(cli: &Cli) -> Result<(), String> {
                 learned.explanation
             );
         }
+        Command::Optimize => run_optimize(cli, &store)?,
         Command::Report => {
             let samples = store
                 .recent_samples(cli.limit)
@@ -282,6 +329,91 @@ fn run(cli: &Cli) -> Result<(), String> {
         Command::Help => unreachable!("help handled before opening the database"),
     }
     Ok(())
+}
+
+fn run_optimize(cli: &Cli, store: &Store) -> Result<(), String> {
+    let mode = OperatingMode::from_label(cli.mode.as_deref().unwrap_or("observe_only"))
+        .ok_or_else(|| "unknown --mode; use observe_only or assisted".to_string())?;
+    if mode == OperatingMode::AutonomousSafe {
+        return Err(
+            "autonomous_safe is disabled in this build (separate authorization required)"
+                .to_string(),
+        );
+    }
+
+    if cli.list {
+        for descriptor in default_registry().descriptors() {
+            println!(
+                "{:<24} risk={:<6?} reversible={:<5} simulated={:<5} - {}",
+                descriptor.id,
+                descriptor.risk,
+                descriptor.reversible,
+                descriptor.simulated,
+                descriptor.description
+            );
+        }
+        return Ok(());
+    }
+
+    let action_id = cli
+        .action
+        .as_deref()
+        .ok_or_else(|| "optimize requires --action <id> (or --list)".to_string())?;
+    let params = params_to_json(&cli.params);
+    let audit = SqliteAudit::new(store);
+    let mut optimizer = Optimizer::new(default_registry(), mode, &audit);
+
+    println!("mode:     {}", mode.as_str());
+    println!("action:   {action_id}");
+    println!("params:   {params}");
+
+    let proposal = optimizer
+        .propose(action_id, &params, cli.approve, cli.dry_run)
+        .map_err(|err| err.to_string())?;
+    println!("safety:   {}", proposal.decision.summary());
+
+    let report = optimizer
+        .execute(&proposal, cli.dry_run)
+        .map_err(|err| err.to_string())?;
+    print_audit(report.audit_id, &report.entry);
+
+    if cli.rollback_after && report.outcome.is_some() {
+        let rollback = optimizer.rollback(&report).map_err(|err| err.to_string())?;
+        print_audit(rollback.audit_id, &rollback.entry);
+    }
+    Ok(())
+}
+
+fn params_to_json(pairs: &[(String, String)]) -> serde_json::Value {
+    let mut map = serde_json::Map::new();
+    for (key, raw) in pairs {
+        let value = if let Ok(number) = raw.parse::<u64>() {
+            serde_json::Value::from(number)
+        } else if let Ok(boolean) = raw.parse::<bool>() {
+            serde_json::Value::from(boolean)
+        } else {
+            serde_json::Value::from(raw.clone())
+        };
+        map.insert(key.clone(), value);
+    }
+    serde_json::Value::Object(map)
+}
+
+fn print_audit(audit_id: i64, entry: &AuditEntry) {
+    println!(
+        "audit #{audit_id}: status={:?} simulated={} dry_run={}",
+        entry.status, entry.simulated, entry.dry_run
+    );
+    println!("  summary: {}", entry.summary);
+    if let Some(before) = &entry.before {
+        println!("  before:  {before}");
+    }
+    if let Some(after) = &entry.after {
+        println!("  after:   {after}");
+    }
+    if let Some(error) = &entry.error {
+        println!("  error:   {error}");
+    }
 }
 
 fn print_hardware_info() -> Result<(), String> {
@@ -411,6 +543,61 @@ mod tests {
         let cli = parse(&["delete-data", "--yes"]).expect("parse");
         assert_eq!(cli.command, Command::DeleteData);
         assert!(cli.yes);
+    }
+
+    #[test]
+    fn parses_optimize_flags() {
+        let cli = parse(&[
+            "optimize",
+            "--action",
+            "self.sampling_interval",
+            "--param",
+            "seconds=10",
+            "--param",
+            "plan=balanced",
+            "--mode",
+            "assisted",
+            "--approve",
+            "--dry-run",
+            "--rollback-after",
+        ])
+        .expect("parse");
+
+        assert_eq!(cli.command, Command::Optimize);
+        assert_eq!(cli.action.as_deref(), Some("self.sampling_interval"));
+        assert_eq!(
+            cli.params,
+            vec![
+                ("seconds".to_string(), "10".to_string()),
+                ("plan".to_string(), "balanced".to_string())
+            ]
+        );
+        assert_eq!(cli.mode.as_deref(), Some("assisted"));
+        assert!(cli.approve && cli.dry_run && cli.rollback_after);
+    }
+
+    #[test]
+    fn parses_optimize_list() {
+        let cli = parse(&["optimize", "--list"]).expect("parse");
+        assert!(cli.list);
+    }
+
+    #[test]
+    fn rejects_malformed_param() {
+        assert!(parse(&["optimize", "--param", "seconds"]).is_err());
+    }
+
+    #[test]
+    fn params_convert_to_typed_json() {
+        let json = params_to_json(&[
+            ("seconds".to_string(), "10".to_string()),
+            ("enabled".to_string(), "true".to_string()),
+            ("plan".to_string(), "balanced".to_string()),
+        ]);
+        assert_eq!(
+            json,
+            serde_json::json!({ "seconds": 10, "enabled": true, "plan": "balanced" })
+        );
     }
 
     #[test]
