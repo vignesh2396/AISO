@@ -1,0 +1,15 @@
+[package]
+name = "aiso-telemetry"
+description = "Low-overhead system telemetry collection for AISO"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+sysinfo.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

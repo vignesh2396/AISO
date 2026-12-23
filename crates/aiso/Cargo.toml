@@ -1,0 +1,18 @@
+[package]
+name = "aiso"
+description = "AISO service binary and application pipeline"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+aiso-core.workspace = true
+aiso-memory.workspace = true
+aiso-telemetry.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

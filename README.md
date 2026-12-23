@@ -1,0 +1,70 @@
+# AISO — Adaptive AI System Optimizer
+
+A lightweight, offline, self-learning system optimizer for Windows.
+
+AISO observes the machine, learns from its own history, and applies only
+validated, reversible optimizations through a deterministic safety controller.
+It is **LLM-independent**: the core never calls OpenAI, Anthropic, Gemini, a
+local language model, or the internet. An LLM adapter may exist later as an
+optional plugin.
+
+> **Status: slice 0 (walking skeleton).** Telemetry sampling, SQLite
+> persistence, retention and reporting are implemented and tested. No command
+> modifies the operating system.
+
+## Safety stance
+
+AISO will never disable Windows Defender, the firewall, security updates or
+critical services; never touch BIOS/UEFI, drivers or the kernel scheduler;
+never delete user files or kill applications with unsaved work; never bypass
+Windows permissions or execute self-generated code. The default operating mode
+is `OBSERVE_ONLY`, and the safety controller is independent of the learning
+engine and always authoritative.
+
+## Layout
+
+```
+crates/
+  core/        domain types, configuration, shared errors
+  telemetry/   system observation (Snapshot, TelemetrySource, sysinfo backend)
+  memory/      Second Brain storage (SQLite, migrations, retention)
+  aiso/        application pipeline + service binary
+database/
+  migrations/  versioned SQL schema
+docs/
+  architecture/ design overview, coding standards
+  security/     threat model, permission and privacy model
+  decisions/    architecture decision records
+  benchmarks/   measurement methodology
+tests/          (per crate: integration tests under crates/*/tests)
+```
+
+## Build and test
+
+Requires a stable Rust toolchain (MSVC) and the Visual Studio C++ Build Tools.
+
+```powershell
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+## Try the walking skeleton
+
+```powershell
+cargo run -p aiso -- sample          # capture one sample into aiso.db
+cargo run -p aiso -- report          # show recent samples
+cargo run -p aiso -- purge --before-ms 0
+```
+
+## Documentation
+
+- [Architecture overview](docs/architecture/OVERVIEW.md)
+- [Threat model](docs/security/THREAT_MODEL.md)
+- [Technology decisions](docs/decisions/0001-technology-stack.md)
+- [Roadmap and milestones](docs/ROADMAP.md)
+- [Benchmark methodology](docs/benchmarks/README.md)
+
+## License
+
+MIT OR Apache-2.0.
