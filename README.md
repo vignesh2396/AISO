@@ -8,9 +8,11 @@ It is **LLM-independent**: the core never calls OpenAI, Anthropic, Gemini, a
 local language model, or the internet. An LLM adapter may exist later as an
 optional plugin.
 
-> **Status: slice 2 (Second Brain).** Six memory domains with versioned history,
-> confidence tracking, retention, export and delete-all are implemented on top
-> of the observer from slice 1. No command modifies the operating system.
+> **Status: slice 3 (workload intelligence).** Six memory domains, the system
+> observer, and a Rust workload classifier backed by an offline-trained linear
+> model are implemented and tested. The model is trained on **synthetic** data:
+> its accuracy validates the pipeline, not real-world quality. No command
+> modifies the operating system.
 
 ## Safety stance
 

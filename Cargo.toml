@@ -7,6 +7,7 @@ members = [
     "crates/memory",
     "crates/telemetry",
     "crates/windows-adapter",
+    "crates/workload",
 ]
 # The Tauri app has its own dependency graph and build; keep it out of the
 # workspace so `cargo test --workspace` stays fast.
@@ -25,6 +26,7 @@ aiso-hardware = { path = "crates/hardware" }
 aiso-memory = { path = "crates/memory" }
 aiso-telemetry = { path = "crates/telemetry" }
 aiso-windows-adapter = { path = "crates/windows-adapter" }
+aiso-workload = { path = "crates/workload" }
 
 # Serialization / configuration
 serde = { version = "1.0.230", features = ["derive"] }

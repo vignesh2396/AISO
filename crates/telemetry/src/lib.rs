@@ -86,6 +86,10 @@ pub struct Snapshot {
     pub power_source: Option<PowerSource>,
     /// Hottest available thermal reading, degrees Celsius.
     pub thermal_celsius: Option<f32>,
+    /// Number of processes running when the sample was taken.
+    pub process_count: Option<u32>,
+    /// Highest CPU usage of any single process, in percent.
+    pub max_process_cpu_pct: Option<f32>,
     /// Bounded list of the most memory-hungry processes.
     pub top_processes: Vec<ProcessInfo>,
 }

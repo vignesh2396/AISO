@@ -38,7 +38,11 @@ impl SysinfoSource {
     pub fn new() -> Result<Self, TelemetryError> {
         let mut system =
             System::new().map_err(|err| TelemetryError::Unavailable(err.to_string()))?;
+        // Prime both CPU counters: usage is a delta and the first refresh has
+        // no baseline. Without this the first sample would report 0% per
+        // process even when the machine is busy.
         system.refresh_cpu_usage();
+        system.refresh_processes(ProcessesToUpdate::All, true);
         // Thermal sensors are optional: absence is normal on desktops and VMs.
         let components = Components::new_with_refreshed_list().ok();
         Ok(Self {
@@ -140,6 +144,12 @@ impl TelemetrySource for SysinfoSource {
         let (disk_read_bytes_per_sec, disk_write_bytes_per_sec) = self.disk_throughput();
         let thermal_celsius = self.thermal_celsius();
         let top_processes = self.top_processes();
+        let max_process_cpu = self
+            .system
+            .processes()
+            .values()
+            .map(|process| process.cpu_usage())
+            .fold(0.0f32, f32::max);
 
         let total_memory = self.system.total_memory();
         Ok(Snapshot {
@@ -156,6 +166,8 @@ impl TelemetrySource for SysinfoSource {
             battery_percent: None,
             power_source: None,
             thermal_celsius,
+            process_count: u32::try_from(self.system.processes().len()).ok(),
+            max_process_cpu_pct: Some(max_process_cpu),
             top_processes,
         })
     }

@@ -49,6 +49,15 @@ scikit-learn BSD-3-Clause. Re-verify licenses before each new dependency.
   thiserror 2.0.23, proptest 1.12.0, tempfile 3.27.0, toml 1.2.3.
 - Frontend and Python dependencies are verified when their slice starts.
 
+## Amendment 2026-12-23: inference for linear models
+
+The first shipped model is a multinomial logistic regression with 8 features.
+Evaluating it in Rust is a dot product per class; pulling an ONNX runtime in
+would add weight without benefit. Linear models are therefore evaluated
+natively (`crates/workload`), and `tract` stays the plan for non-linear models
+that actually need ONNX import. The model file is still treated as untrusted
+input and fully validated before use.
+
 ## Consequences
 
 - Two build toolchains (Rust + Node) for the full product; each slice stays

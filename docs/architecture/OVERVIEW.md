@@ -31,7 +31,7 @@ stability of the machine — not by the cosmetic size of a CPU number.
 | Component | Responsibility | Crate / path | Status |
 |-----------|----------------|--------------|--------|
 | System Observer | hardware inventory, CPU/RAM/disk/process/battery/thermal telemetry, capability detection | `crates/telemetry`, `crates/hardware`, `crates/windows-adapter` | CPU/RAM/processes/thermal/disk deltas via `sysinfo`; battery/power via `windows-adapter`; PDH disk latency pending |
-| Workload Classifier | map activity signals to workload categories | `intelligence/classification` (planned) | not started |
+| Workload Classifier | map activity signals to workload categories | `crates/workload`, `intelligence/classification` (planned) | normalized features, validated linear model, confidence threshold + unknown handling, rule baseline, user corrections; Python training/export with synthetic evaluation only |
 | Second Brain | persistent structured memory: hardware, activity, experience, policy, failure, preferences | `crates/memory`, `database/migrations` | six versioned memory domains, activity table, retention, export, delete-all, integrity checks (migrations 0001-0003) |
 | Optimization Engine | versioned action registry with preconditions, risks, verification, rollback, cooldown | `crates/optimizer` (planned) | not started |
 | Learning Engine | contextual bandits, reward model, policy persistence/versioning | `crates/policy` (planned), `intelligence/` | not started |

@@ -11,9 +11,10 @@ use aiso_core::Config;
 use aiso_memory::Store;
 use aiso_telemetry::{SysinfoSource, now_unix_ms};
 use aiso_windows_adapter::power_status;
+use aiso_workload::{WorkloadClassifier, WorkloadFeatures, WorkloadModel, rule_based};
 
 const USAGE: &str = "\
-AISO - Adaptive AI System Optimizer (slice 2)
+AISO - Adaptive AI System Optimizer (slice 3)
 
 USAGE:
     aiso [OPTIONS] <COMMAND>
@@ -21,6 +22,7 @@ USAGE:
 COMMANDS:
     sample              Capture one telemetry sample and store it
     watch               Capture samples in the foreground until stopped
+    classify            Sample once and show the workload classification
     report              Show recent telemetry samples
     info                Show hardware inventory and power status
     export              Export memory, telemetry and activity as JSON
@@ -42,6 +44,7 @@ OPTIONS:
 enum Command {
     Sample,
     Watch,
+    Classify,
     Report,
     Info,
     Export,
@@ -109,6 +112,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
             "--yes" => yes = true,
             "sample" => command = Some(Command::Sample),
             "watch" => command = Some(Command::Watch),
+            "classify" => command = Some(Command::Classify),
             "report" => command = Some(Command::Report),
             "info" => command = Some(Command::Info),
             "export" => command = Some(Command::Export),
@@ -197,6 +201,45 @@ fn run(cli: &Cli) -> Result<(), String> {
                 }
                 std::thread::sleep(interval);
             }
+        }
+        Command::Classify => {
+            let mut source = SysinfoSource::new().map_err(|err| err.to_string())?;
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            let stored = run_once_with_power(&mut source, &store, power_status())
+                .map_err(|err| err.to_string())?;
+            print!("{}", render_report(std::slice::from_ref(&stored)));
+
+            let features = WorkloadFeatures::extract(&stored.snapshot);
+            let rules = rule_based(&features);
+            let classifier = WorkloadClassifier::new(
+                WorkloadModel::load_embedded().map_err(|err| err.to_string())?,
+            );
+            let learned = classifier
+                .classify(&features)
+                .map_err(|err| err.to_string())?;
+
+            println!(
+                "features: cpu={:.2} mem={:.2} procs={:.2} top={:.2} disk={:.2} battery={:.0} thermal={:.2}",
+                features.cpu_usage,
+                features.memory_pressure,
+                features.process_count,
+                features.top_process_cpu,
+                features.disk_activity,
+                features.on_battery,
+                features.thermal,
+            );
+            println!(
+                "rules:    {} ({:.0}% confidence) - {}",
+                rules.category.as_str(),
+                rules.confidence * 100.0,
+                rules.explanation
+            );
+            println!(
+                "model:    {} ({:.0}% confidence) - {}",
+                learned.category.as_str(),
+                learned.confidence * 100.0,
+                learned.explanation
+            );
         }
         Command::Report => {
             let samples = store
@@ -345,6 +388,14 @@ mod tests {
     #[test]
     fn parses_info_command() {
         assert_eq!(parse(&["info"]).expect("parse").command, Command::Info);
+    }
+
+    #[test]
+    fn parses_classify_command() {
+        assert_eq!(
+            parse(&["classify"]).expect("parse").command,
+            Command::Classify
+        );
     }
 
     #[test]

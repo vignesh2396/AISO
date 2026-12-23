@@ -11,7 +11,7 @@ never pushes).
 | 0 | M0 Foundation | repo, docs, build/test harness, walking skeleton observe→SQLite→report | **done** |
 | 1 | M1 System Observer | full telemetry, capability detection, dashboard, overhead measurement, robustness tests | **done** (dashboard compiled+unit-tested; PDH latency, WMI thermal and hardware matrix pending) |
 | 2 | M2 Second Brain | six memory domains, retention, export/delete, migrations, integrity tests | **done** |
-| 3 | M3 Workload Intelligence | features, rule baseline, ML classifier, confidence, unknown handling, user correction, measured accuracy | planned |
+| 3 | M3 Workload Intelligence | features, rule baseline, ML classifier, confidence, unknown handling, user correction, measured accuracy | **done** (synthetic-data evaluation only; real-world validation pending) |
 | 4 | M4 Safe Optimization Engine | action registry, safety controller, dry-run, audit, rollback, cooldowns, `OBSERVE_ONLY` | planned |
 | 5 | M5 Contextual Bandits | context/reward/replay, policy versioning, baselines, regression detection | planned |
 | 6 | M6 Adaptive Automation | hardware/workload/battery/thermal profiles, scheduling, auto-rollback, explainable history (simulation first) | planned |

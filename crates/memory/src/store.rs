@@ -26,6 +26,14 @@ const MIGRATIONS: &[(i64, &str)] = &[
         3,
         include_str!("../../../database/migrations/0003_second_brain.sql"),
     ),
+    (
+        4,
+        include_str!("../../../database/migrations/0004_process_count.sql"),
+    ),
+    (
+        5,
+        include_str!("../../../database/migrations/0005_process_cpu.sql"),
+    ),
 ];
 
 /// A telemetry sample as stored in the database.
@@ -179,8 +187,8 @@ impl Store {
             "INSERT INTO telemetry_samples (
                  captured_at_ms, cpu_usage_pct, memory_used_bytes, memory_total_bytes,
                  disk_read_bytes_per_sec, disk_write_bytes_per_sec, battery_percent,
-                 power_source, thermal_celsius
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                 power_source, thermal_celsius, process_count, max_process_cpu_pct
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 snapshot.captured_at_ms,
                 snapshot.cpu_usage_pct,
@@ -194,6 +202,8 @@ impl Store {
                 snapshot.battery_percent,
                 snapshot.power_source.map(PowerSource::as_str),
                 snapshot.thermal_celsius,
+                snapshot.process_count.map(i64::from),
+                snapshot.max_process_cpu_pct,
             ],
         )?;
         let id = tx.last_insert_rowid();
@@ -227,7 +237,7 @@ impl Store {
             let mut stmt = conn.prepare(
                 "SELECT id, captured_at_ms, cpu_usage_pct, memory_used_bytes, memory_total_bytes,
                         disk_read_bytes_per_sec, disk_write_bytes_per_sec, battery_percent,
-                        power_source, thermal_celsius
+                        power_source, thermal_celsius, process_count, max_process_cpu_pct
                  FROM telemetry_samples
                  ORDER BY captured_at_ms DESC, id DESC
                  LIMIT ?1",
@@ -246,6 +256,10 @@ impl Store {
                         battery_percent: row.get(7)?,
                         power_source: power_source.map(|value| PowerSource::from_label(&value)),
                         thermal_celsius: row.get(9)?,
+                        process_count: row
+                            .get::<_, Option<i64>>(10)?
+                            .and_then(|value| u32::try_from(value).ok()),
+                        max_process_cpu_pct: row.get(11)?,
                         top_processes: Vec::new(),
                     },
                 ))
@@ -574,6 +588,8 @@ mod tests {
                 Just(PowerSource::Unknown)
             ]),
             prop::option::of(-40.0f32..=150.0),
+            prop::option::of(0u32..200),
+            prop::option::of(0.0f32..=400.0),
             prop::collection::vec(process_strategy(), 0..3),
         )
             .prop_map(
@@ -585,6 +601,8 @@ mod tests {
                     battery_percent,
                     power_source,
                     thermal_celsius,
+                    process_count,
+                    max_process_cpu_pct,
                     mut top_processes,
                 )| {
                     // The store returns processes in canonical order.
@@ -601,6 +619,8 @@ mod tests {
                         battery_percent,
                         power_source,
                         thermal_celsius,
+                        process_count,
+                        max_process_cpu_pct,
                         top_processes,
                         ..Snapshot::default()
                     }

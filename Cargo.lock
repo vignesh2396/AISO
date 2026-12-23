@@ -20,6 +20,7 @@ dependencies = [
  "aiso-memory",
  "aiso-telemetry",
  "aiso-windows-adapter",
+ "aiso-workload",
  "serde_json",
  "tempfile",
  "thiserror",
@@ -76,6 +77,16 @@ name = "aiso-windows-adapter"
 version = "0.1.0"
 dependencies = [
  "windows",
+]
+
+[[package]]
+name = "aiso-workload"
+version = "0.1.0"
+dependencies = [
+ "aiso-telemetry",
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]
