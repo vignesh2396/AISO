@@ -102,6 +102,24 @@ h2 {
   background: #7c2d12;
 }
 
+.button-danger {
+  border-color: #991b1b;
+  background: #451a1a;
+}
+
+.button-danger:hover {
+  background: #7f1d1d;
+}
+
+.select {
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 5px 7px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-size: 12px;
+}
+
 .error {
   color: #fca5a5;
   font-size: 12px;
@@ -147,6 +165,119 @@ h2 {
   border-radius: 12px;
 }
 
+.optimization-panel,
+.panel-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.optimization-status {
+  display: grid;
+  gap: 4px;
+  min-width: 250px;
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.optimization-status strong {
+  color: #bbf7d0;
+  font-size: 14px;
+}
+
+.operations-panel details {
+  margin-top: 12px;
+  border-top: 1px solid #1e293b;
+  padding-top: 10px;
+}
+
+.operations-panel summary {
+  cursor: pointer;
+  color: #cbd5e1;
+  font-size: 13px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  margin-top: 8px;
+}
+
+.ops-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.input {
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 5px 9px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-size: 12px;
+  min-width: 190px;
+}
+
+.badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: #1e293b;
+  color: #94a3b8;
+  border: 1px solid #334155;
+}
+
+.badge-ok {
+  background: #0f2a1d;
+  color: #bbf7d0;
+  border-color: #166534;
+}
+
+.badge-warn {
+  background: #2a1f0f;
+  color: #fde68a;
+  border-color: #92400e;
+}
+
+.button-row {
+  display: flex;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.button-small {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+
+.operations-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.inventory-item {
+  display: grid;
+  gap: 3px;
+  margin-top: 10px;
+  padding: 9px;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.inventory-item strong {
+  color: #e2e8f0;
+}
+
 .columns {
   display: grid;
   grid-template-columns: 1.2fr 1fr;
@@ -154,7 +285,18 @@ h2 {
 }
 
 @media (max-width: 900px) {
+  .header,
+  .header-actions,
+  .optimization-panel {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
   .columns {
+    grid-template-columns: 1fr;
+  }
+
+  .operations-grid {
     grid-template-columns: 1fr;
   }
 }

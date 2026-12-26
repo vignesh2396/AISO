@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  automaticOptimizationStatus,
   checkForUpdate,
   formatBytes,
   formatPercent,
@@ -11,9 +12,11 @@ import {
   memoryPercent,
   monitoringPaused,
   recentSamples,
+  setAutomaticOptimization,
   setMonitoringPaused,
   setStartAtLogin,
   type HardwareProfile,
+  type AutomaticOptimizationStatus,
   type PowerStatus,
   type StoredSample,
   type UpdateInfo,
@@ -22,6 +25,7 @@ import { HardwarePanel } from "./components/HardwarePanel";
 import { HistoryChart } from "./components/HistoryChart";
 import { MetricCard } from "./components/MetricCard";
 import { ProcessTable } from "./components/ProcessTable";
+import { OperationsPanel } from "./components/OperationsPanel";
 
 const POLL_MS = 5000;
 const HISTORY_LIMIT = 120;
@@ -32,6 +36,8 @@ export default function App() {
   const [power, setPower] = useState<PowerStatus | null>(null);
   const [paused, setPaused] = useState(false);
   const [startAtLogin, setStartAtLoginState] = useState(false);
+  const [automaticOptimization, setAutomaticOptimizationState] =
+    useState<AutomaticOptimizationStatus | null>(null);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [updateMessage, setUpdateMessage] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
@@ -48,11 +54,30 @@ export default function App() {
       // The Rust backend samples in the background; the UI only reads.
       await refreshHistory();
       setPower(await getPowerStatus());
+      setAutomaticOptimizationState(await automaticOptimizationStatus());
       setError(null);
     } catch (err) {
       setError(String(err));
     }
   }, [refreshHistory]);
+
+  const toggleAutomaticOptimization = useCallback(async () => {
+    const next = !(automaticOptimization?.enabled ?? false);
+    if (
+      next &&
+      !window.confirm(
+        "Enable automatic safe optimization? AISO may switch between existing Windows power plans based on battery, heat and CPU readings.",
+      )
+    ) {
+      return;
+    }
+    try {
+      setAutomaticOptimizationState(await setAutomaticOptimization(next));
+      setError(null);
+    } catch (err) {
+      setError(String(err));
+    }
+  }, [automaticOptimization?.enabled]);
 
   const togglePause = useCallback(async () => {
     const next = !paused;
@@ -118,6 +143,9 @@ export default function App() {
     getStartAtLogin()
       .then(setStartAtLoginState)
       .catch((err) => setError(String(err)));
+    automaticOptimizationStatus()
+      .then(setAutomaticOptimizationState)
+      .catch((err) => setError(String(err)));
     refreshHistory().catch((err) => setError(String(err)));
     void tick();
     const timer = setInterval(() => void tick(), POLL_MS);
@@ -137,7 +165,7 @@ export default function App() {
       <header className="header">
         <div>
           <h1>AISO</h1>
-          <p className="subtitle">Adaptive Intelligence System Optimizer · observe-only</p>
+          <p className="subtitle">Adaptive Intelligence System Optimizer · local &amp; safety-gated</p>
         </div>
         <div className="header-actions">
           {error && (
@@ -155,6 +183,14 @@ export default function App() {
               onChange={() => void toggleStartAtLogin()}
             />
             Start at login
+          </label>
+          <label className="toggle">
+            <input
+              type="checkbox"
+              checked={automaticOptimization?.enabled ?? false}
+              onChange={() => void toggleAutomaticOptimization()}
+            />
+            Automatic safe optimization
           </label>
           <button
             className={paused ? "button button-warn" : "button"}
@@ -192,6 +228,33 @@ export default function App() {
           </button>
         </div>
       )}
+
+      <section className="panel optimization-panel">
+        <div>
+          <h2>Automatic optimization</h2>
+          <p className="muted">
+            Disabled by default. When enabled, only the reversible power-plan
+            action is allowed, at most once per minute, through the safety gate.
+          </p>
+        </div>
+        <div className="optimization-status">
+          <strong>
+            {automaticOptimization?.enabled ? "Enabled" : "Disabled"}
+          </strong>
+          <span>
+            Action: {automaticOptimization?.allowed_action ?? "power.plan.switch"}
+          </span>
+          <span>
+            Last result:{" "}
+            {automaticOptimization?.last_status
+              ? automaticOptimization.last_status +
+                (automaticOptimization.last_summary
+                  ? " — " + automaticOptimization.last_summary
+                  : "")
+              : "none yet"}
+          </span>
+        </div>
+      </section>
 
       <section className="cards">
         <MetricCard
@@ -251,10 +314,12 @@ export default function App() {
         </section>
       </div>
 
+      <OperationsPanel />
+
       <footer className="footer">
         Sampling every {POLL_MS / 1000} s in the background · closing the
         window keeps AISO in the tray · all data stays on this machine ·
-        OBSERVE_ONLY
+        automatic optimization opt-in · manual controls require confirmation
       </footer>
     </main>
   );

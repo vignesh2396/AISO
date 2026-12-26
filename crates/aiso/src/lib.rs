@@ -1,5 +1,6 @@
 //! Application layer for AISO: wires telemetry sources to persistent memory.
 
+pub mod mcp;
 pub mod pipeline;
 pub mod power;
 

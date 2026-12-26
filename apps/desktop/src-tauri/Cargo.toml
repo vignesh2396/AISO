@@ -1,6 +1,6 @@
 [package]
 name = "aiso-desktop"
-version = "0.1.2"
+version = "0.1.3"
 description = "AISO desktop dashboard"
 edition = "2024"
 rust-version = "1.90"
@@ -24,5 +24,8 @@ aiso = { path = "../../../crates/aiso" }
 aiso-core = { path = "../../../crates/core" }
 aiso-hardware = { path = "../../../crates/hardware" }
 aiso-memory = { path = "../../../crates/memory" }
+aiso-optimizer = { path = "../../../crates/optimizer" }
+aiso-platform = { path = "../../../crates/platform" }
+aiso-safety = { path = "../../../crates/safety" }
 aiso-telemetry = { path = "../../../crates/telemetry" }
 aiso-windows-adapter = { path = "../../../crates/windows-adapter" }

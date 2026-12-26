@@ -24,15 +24,18 @@ dependencies = [
  "aiso-assistant",
  "aiso-automation",
  "aiso-core",
+ "aiso-diagnostics",
  "aiso-discovery",
  "aiso-hardware",
  "aiso-memory",
  "aiso-optimizer",
+ "aiso-platform",
  "aiso-policy",
  "aiso-safety",
  "aiso-telemetry",
  "aiso-windows-adapter",
  "aiso-workload",
+ "serde",
  "serde_json",
  "thiserror 2.0.23",
  "tracing",
@@ -74,12 +77,15 @@ dependencies = [
 
 [[package]]
 name = "aiso-desktop"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "aiso",
  "aiso-core",
  "aiso-hardware",
  "aiso-memory",
+ "aiso-optimizer",
+ "aiso-platform",
+ "aiso-safety",
  "aiso-telemetry",
  "aiso-windows-adapter",
  "serde",
@@ -89,6 +95,17 @@ dependencies = [
  "tauri-plugin-autostart",
  "tauri-plugin-process",
  "tauri-plugin-updater",
+]
+
+[[package]]
+name = "aiso-diagnostics"
+version = "0.1.0"
+dependencies = [
+ "aiso-telemetry",
+ "aiso-windows-adapter",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.23",
 ]
 
 [[package]]
@@ -133,6 +150,16 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.23",
  "tracing",
+]
+
+[[package]]
+name = "aiso-platform"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "thiserror 2.0.23",
 ]
 
 [[package]]

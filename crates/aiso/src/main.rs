@@ -45,6 +45,7 @@ COMMANDS:
     automate            Run the adaptive automation loop in simulation
     discover            Generate, evaluate and register candidate strategies (simulated)
     diagnose            Run a catalog-driven read-only diagnostic
+    mcp                 Serve read-only local MCP tools over stdio
     ask                 Ask the offline local assistant a question
     report              Show recent telemetry samples
     info                Show hardware inventory and power status
@@ -91,6 +92,7 @@ enum Command {
     Discover,
     Ask,
     Diagnose,
+    Mcp,
     Report,
     Info,
     Export,
@@ -260,6 +262,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
             "discover" => command = Some(Command::Discover),
             "ask" => command = Some(Command::Ask),
             "diagnose" => command = Some(Command::Diagnose),
+            "mcp" => command = Some(Command::Mcp),
             "report" => command = Some(Command::Report),
             "info" => command = Some(Command::Info),
             "export" => command = Some(Command::Export),
@@ -348,6 +351,9 @@ fn run(cli: &Cli) -> Result<(), String> {
     if cli.command == Command::Diagnose {
         return run_diagnose_command(cli);
     }
+    if cli.command == Command::Mcp {
+        return aiso::mcp::serve_stdio_with_db(cli.db_path.as_deref());
+    }
 
     let store = Store::open(&config.db_path).map_err(|err| err.to_string())?;
 
@@ -424,6 +430,7 @@ fn run(cli: &Cli) -> Result<(), String> {
         Command::Discover => run_discover_command(cli, &store)?,
         Command::Ask => run_ask_command(cli, &store)?,
         Command::Diagnose => unreachable!("diagnose is handled before opening the database"),
+        Command::Mcp => unreachable!("mcp is handled before opening the database"),
         Command::Report => {
             let samples = store
                 .recent_samples(cli.limit)
@@ -1178,6 +1185,11 @@ mod tests {
         let cli = parse(&["diagnose", "--diagnostic", "system.health"]).expect("parse");
         assert_eq!(cli.command, Command::Diagnose);
         assert_eq!(cli.diagnostic.as_deref(), Some("system.health"));
+    }
+
+    #[test]
+    fn parses_mcp_command() {
+        assert_eq!(parse(&["mcp"]).expect("parse").command, Command::Mcp);
     }
 
     #[test]

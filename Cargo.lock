@@ -23,11 +23,13 @@ dependencies = [
  "aiso-hardware",
  "aiso-memory",
  "aiso-optimizer",
+ "aiso-platform",
  "aiso-policy",
  "aiso-safety",
  "aiso-telemetry",
  "aiso-windows-adapter",
  "aiso-workload",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror",
@@ -126,6 +128,16 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tracing",
+]
+
+[[package]]
+name = "aiso-platform"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sysinfo",
+ "thiserror",
 ]
 
 [[package]]
