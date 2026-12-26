@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 aiso-core.workspace = true
+aiso-diagnostics.workspace = true
 aiso-automation.workspace = true
 aiso-assistant.workspace = true
 aiso-discovery.workspace = true

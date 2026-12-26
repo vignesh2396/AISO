@@ -5,6 +5,7 @@ members = [
     "crates/assistant",
     "crates/automation",
     "crates/core",
+    "crates/diagnostics",
     "crates/discovery",
     "crates/hardware",
     "crates/memory",
@@ -30,6 +31,7 @@ rust-version = "1.95"
 aiso-assistant = { path = "crates/assistant" }
 aiso-automation = { path = "crates/automation" }
 aiso-core = { path = "crates/core" }
+aiso-diagnostics = { path = "crates/diagnostics" }
 aiso-discovery = { path = "crates/discovery" }
 aiso-hardware = { path = "crates/hardware" }
 aiso-memory = { path = "crates/memory" }

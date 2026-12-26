@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "diagnostics": [
+    {
+      "id": "system.health",
+      "name": "System health snapshot",
+      "category": "system",
+      "description": "Capture a read-only snapshot of CPU, memory, disk, process and available power data.",
+      "primary_input": "machine",
+      "options": [],
+      "capabilities": ["read_only"],
+      "timeout_ms": 5000,
+      "implementation": "system_health"
+    }
+  ]
+}

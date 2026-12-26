@@ -31,6 +31,7 @@ stability of the machine — not by the cosmetic size of a CPU number.
 | Component | Responsibility | Crate / path | Status |
 |-----------|----------------|--------------|--------|
 | System Observer | hardware inventory, CPU/RAM/disk/process/battery/thermal telemetry, capability detection | `crates/telemetry`, `crates/hardware`, `crates/windows-adapter` | CPU/RAM/processes/thermal/disk deltas via `sysinfo`; battery/power via `windows-adapter`; PDH disk latency pending |
+| Diagnostic Module Catalog | discoverable, validated read-only diagnostic descriptors and explicit Rust implementations | `crates/diagnostics` | JSON catalog, typed options, capability gate and `system.health` implementation |
 | Workload Classifier | map activity signals to workload categories | `crates/workload`, `intelligence/classification` (planned) | normalized features, validated linear model, confidence threshold + unknown handling, rule baseline, user corrections; Python training/export with synthetic evaluation only |
 | Second Brain | persistent structured memory: hardware, activity, experience, policy, failure, preferences | `crates/memory`, `database/migrations` | six versioned memory domains, activity table, retention, export, delete-all, integrity checks (migrations 0001-0003) |
 | Optimization Engine | versioned action registry with preconditions, risks, verification, rollback, cooldown | `crates/optimizer` | registry, gated executor, dry-run, approval, cooldown, conflict detection, verification, rollback and Second Brain audit; power-plan action simulated |
@@ -85,6 +86,7 @@ executor records every attempt, approval, rejection, outcome and rollback.
 crates/
   core/            vocabulary, config, errors          [implemented]
   telemetry/       observation traits + backends       [implemented: sysinfo]
+  diagnostics/     catalog-driven read-only diagnostics [implemented: system.health]
   hardware/        inventory, capability detection     [implemented]
   memory/          Second Brain storage                [implemented: base]
   optimizer/       action registry, executor           [planned]

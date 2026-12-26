@@ -18,6 +18,7 @@ dependencies = [
  "aiso-assistant",
  "aiso-automation",
  "aiso-core",
+ "aiso-diagnostics",
  "aiso-discovery",
  "aiso-hardware",
  "aiso-memory",
@@ -67,6 +68,17 @@ dependencies = [
  "tempfile",
  "thiserror",
  "toml",
+]
+
+[[package]]
+name = "aiso-diagnostics"
+version = "0.1.0"
+dependencies = [
+ "aiso-telemetry",
+ "aiso-windows-adapter",
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]

@@ -13,6 +13,7 @@ use aiso_automation::{
     UserPreferences, persist_decision,
 };
 use aiso_core::Config;
+use aiso_diagnostics::DiagnosticRegistry;
 use aiso_discovery::{
     Evidence, PromotionCriteria, StrategyState, StrategyTemplate, ValidationOutcome,
     generate_candidates, load_latest_registry, save_registry,
@@ -43,6 +44,7 @@ COMMANDS:
     experiment          Compare the learned bandit policy with baselines (simulated)
     automate            Run the adaptive automation loop in simulation
     discover            Generate, evaluate and register candidate strategies (simulated)
+    diagnose            Run a catalog-driven read-only diagnostic
     ask                 Ask the offline local assistant a question
     report              Show recent telemetry samples
     info                Show hardware inventory and power status
@@ -60,9 +62,9 @@ OPTIONS:
     --before-ms <MS>    Cutoff timestamp for `purge`
     --out <PATH>        Write `export` output to a file instead of stdout
     --yes               Confirm `delete-data`
-    --list              List registered actions for `optimize`
+    --list              List registered actions or diagnostics
     --action <ID>       Action id for `optimize`
-    --param <K=V>       Action parameter for `optimize` (repeatable)
+    --param <K=V>       Action or diagnostic parameter (repeatable)
     --mode <MODE>       observe_only | assisted | autonomous_safe [default: observe_only]
     --approve           User approval required by assisted mode
     --authorize-autonomy  Required to run autonomous_safe (low-risk actions without asking)
@@ -75,6 +77,7 @@ OPTIONS:
     --seed <N>          PRNG seed for `automate` [default: 1]
     --candidates <N>    Max candidates evaluated by `discover` [default: 6]
     --query <TEXT>      Question for `ask`
+    --diagnostic <ID>   Diagnostic id for `diagnose`
 ";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,6 +90,7 @@ enum Command {
     Automate,
     Discover,
     Ask,
+    Diagnose,
     Report,
     Info,
     Export,
@@ -119,6 +123,7 @@ struct Cli {
     seed: u64,
     candidates: u32,
     query: Option<String>,
+    diagnostic: Option<String>,
     config_path: Option<PathBuf>,
     authorize_autonomy: bool,
 }
@@ -146,6 +151,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
     let mut seed = 1;
     let mut candidates = 6;
     let mut query = None;
+    let mut diagnostic = None;
     let mut config_path = None;
     let mut authorize_autonomy = false;
 
@@ -240,6 +246,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
                     .map_err(|_| "--candidates must be a positive integer")?;
             }
             "--query" => query = Some(iter.next().ok_or("--query needs a value")?),
+            "--diagnostic" => diagnostic = Some(iter.next().ok_or("--diagnostic needs a value")?),
             "--config" => {
                 config_path = Some(PathBuf::from(iter.next().ok_or("--config needs a value")?))
             }
@@ -252,6 +259,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
             "automate" => command = Some(Command::Automate),
             "discover" => command = Some(Command::Discover),
             "ask" => command = Some(Command::Ask),
+            "diagnose" => command = Some(Command::Diagnose),
             "report" => command = Some(Command::Report),
             "info" => command = Some(Command::Info),
             "export" => command = Some(Command::Export),
@@ -285,6 +293,7 @@ fn parse_args<I: IntoIterator<Item = String>>(args: I) -> Result<Cli, String> {
         seed,
         candidates,
         query,
+        diagnostic,
         config_path,
         authorize_autonomy,
     })
@@ -334,6 +343,10 @@ fn run(cli: &Cli) -> Result<(), String> {
     };
     if let Some(db_path) = &cli.db_path {
         config.db_path = db_path.clone();
+    }
+
+    if cli.command == Command::Diagnose {
+        return run_diagnose_command(cli);
     }
 
     let store = Store::open(&config.db_path).map_err(|err| err.to_string())?;
@@ -410,6 +423,7 @@ fn run(cli: &Cli) -> Result<(), String> {
         Command::Automate => run_automation_command(cli, &store)?,
         Command::Discover => run_discover_command(cli, &store)?,
         Command::Ask => run_ask_command(cli, &store)?,
+        Command::Diagnose => unreachable!("diagnose is handled before opening the database"),
         Command::Report => {
             let samples = store
                 .recent_samples(cli.limit)
@@ -450,6 +464,44 @@ fn run(cli: &Cli) -> Result<(), String> {
         }
         Command::Help => unreachable!("help handled before opening the database"),
     }
+    Ok(())
+}
+
+fn run_diagnose_command(cli: &Cli) -> Result<(), String> {
+    let registry = DiagnosticRegistry::builtin().map_err(|error| error.to_string())?;
+
+    if cli.list {
+        for descriptor in registry.descriptors() {
+            println!(
+                "{:<24} category={:<10?} input={:<10} timeout={}ms - {}",
+                descriptor.id,
+                descriptor.category,
+                descriptor.primary_input,
+                descriptor.timeout_ms,
+                descriptor.description
+            );
+        }
+        return Ok(());
+    }
+
+    let diagnostic_id = cli
+        .diagnostic
+        .as_deref()
+        .ok_or_else(|| "diagnose requires --diagnostic <id> (or --list)".to_string())?;
+    let options = params_to_json(&cli.params);
+    let result = registry
+        .run(diagnostic_id, &options)
+        .map_err(|error| error.to_string())?;
+
+    println!("diagnostic: {}", result.diagnostic_id);
+    println!("status:     {:?}", result.status);
+    println!("summary:    {}", result.summary);
+    println!("observed:   {}", result.observed_at_ms);
+    println!("duration:   {}ms", result.duration_ms);
+    println!(
+        "details:\n{}",
+        serde_json::to_string_pretty(&result.details).map_err(|error| error.to_string())?
+    );
     Ok(())
 }
 
@@ -1119,6 +1171,13 @@ mod tests {
         assert_eq!(cli.command, Command::Discover);
         assert_eq!(cli.candidates, 3);
         assert!(cli.approve);
+    }
+
+    #[test]
+    fn parses_diagnostic_options() {
+        let cli = parse(&["diagnose", "--diagnostic", "system.health"]).expect("parse");
+        assert_eq!(cli.command, Command::Diagnose);
+        assert_eq!(cli.diagnostic.as_deref(), Some("system.health"));
     }
 
     #[test]

@@ -30,6 +30,7 @@ crates/
   core/        domain types, configuration, shared errors
   hardware/    hardware inventory and capability detection
   telemetry/   system observation (Snapshot, TelemetrySource, sysinfo backend)
+  diagnostics/ catalog-driven read-only diagnostics and module contracts
   memory/      Second Brain storage (SQLite, migrations, retention)
   windows-adapter/ safe wrappers around Windows APIs (power, later PDH/WMI)
   aiso/        application pipeline + service binary
@@ -69,6 +70,8 @@ cargo run -p aiso -- experiment --seeds 5 --steps 400 --eval-steps 200
 cargo run -p aiso -- automate --rounds 6 --seed 1
 cargo run -p aiso -- discover --candidates 6
 cargo run -p aiso -- discover --approve
+cargo run -p aiso -- diagnose --list
+cargo run -p aiso -- diagnose --diagnostic system.health
 cargo run -p aiso -- ask --query "why is my laptop slow"
 cargo run -p aiso -- export --out memory.json
 cargo run -p aiso -- delete-data --yes
